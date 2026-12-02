@@ -75,7 +75,7 @@ or `发送失败：dir: a folder's whole path` (保存路径 is not an absolute 
 
 With an MDM build that provides the `mdm.findResumable` and `mdm.refreshUri` RPC extensions, select the same
 file in Baidu and send it again. If its exact file name and byte size match an unfinished **paused or failed**
-file download, the dialog offers **继续下载** (Resume) or **新建下载** (Start new). Resume is selected by default
+file download, the dialog offers **Resume** or **Start new**. Resume is selected by default
 and accepted automatically after **60 seconds**. It replaces the existing task's address and keeps its
 downloaded data; MDM still checks the file's validators and overlapping bytes before continuing.
 

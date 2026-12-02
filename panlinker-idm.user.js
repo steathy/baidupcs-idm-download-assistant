@@ -1328,10 +1328,12 @@
                 const overlay = document.createElement('div');
                 overlay.className = 'pl-rpc-resume-choice';
                 overlay.style.cssText = 'position:absolute;inset:0;z-index:2;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:20px';
-                overlay.innerHTML = '<div role="dialog" aria-modal="true" aria-label="继续下载或新建任务" style="position:relative;background:white;color:#333;border-radius:8px;padding:22px;max-width:520px;overflow-wrap:anywhere"><button type="button" data-choice="cancel" aria-label="关闭下载窗口" style="position:absolute;top:4px;right:8px;background:none;border:0;font-size:24px;cursor:pointer">×</button><h3 style="margin:0 0 12px">发现未完成的下载</h3><p class="pl-resume-details"></p><p>文件名和大小相同。继续下载会更新地址并保留已有进度。</p><div style="display:flex;gap:12px"><button class="pl-btn-primary" data-choice="resume"></button><button class="pl-btn-primary pl-btn-warning" data-choice="new">新建下载</button></div></div>';
-                overlay.querySelector('.pl-resume-details').textContent = `${match.name} — 已下载 ${base.sizeFormat(Number(match.completedLength))} / ${base.sizeFormat(Number(match.size))}\n${match.path}`;
+                overlay.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Resume or start a new download" style="position:relative;box-sizing:border-box;background:white;color:#333;border-radius:8px;padding:24px 24px 42px;width:100%;max-width:520px;overflow:hidden;overflow-wrap:anywhere;text-align:left"><button type="button" data-choice="cancel" aria-label="Close download window" style="position:absolute;top:4px;right:8px;background:none;border:0;font-size:24px;cursor:pointer">×</button><h3 style="margin:0 0 12px">Unfinished download found</h3><p class="pl-resume-details" style="white-space:pre-line;line-height:1.5"></p><p>Same filename and size. Resume updates the address and keeps your downloaded data.</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px"><button class="pl-btn-primary" data-choice="resume" style="box-sizing:border-box;width:100%;min-width:0;height:40px;padding:0 16px;font-size:14px">Resume</button><button class="pl-btn-primary pl-btn-warning" data-choice="new" style="box-sizing:border-box;width:100%;min-width:0;height:40px;padding:0 16px;font-size:14px">Start new</button></div><span style="position:absolute;bottom:11px;left:24px;font-size:12px;line-height:1;color:#6b7280">Auto-resume</span><span class="pl-resume-countdown" style="position:absolute;bottom:11px;right:24px;font-size:12px;line-height:1;color:#6b7280;font-variant-numeric:tabular-nums"></span><div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:#e5e7eb"><div class="pl-resume-timer-bar" role="progressbar" aria-label="Time until automatic resume" aria-valuemin="0" aria-valuemax="60" style="height:100%;width:100%;transition:width .1s linear,background-color .1s linear"></div></div></div>';
+                overlay.querySelector('.pl-resume-details').textContent = `${match.name}\nDownloaded ${base.sizeFormat(Number(match.completedLength))} of ${base.sizeFormat(Number(match.size))}\n${match.path}`;
                 const resume = overlay.querySelector('[data-choice="resume"]');
                 const fresh = overlay.querySelector('[data-choice="new"]');
+                const countdown = overlay.querySelector('.pl-resume-countdown');
+                const bar = overlay.querySelector('.pl-resume-timer-bar');
                 const deadline = Date.now() + 60000;
                 let finished = false, ticker, timeout;
                 const finish = choice => {
@@ -1344,7 +1346,12 @@
                 };
                 const tick = () => {
                     if (cancelled()) return finish('cancel');
-                    resume.textContent = `继续下载（${Math.max(0, Math.ceil((deadline - Date.now()) / 1000))} 秒后自动）`;
+                    const remaining = Math.max(0, Math.min(60000, deadline - Date.now()));
+                    const ratio = remaining / 60000;
+                    countdown.textContent = `${Math.ceil(remaining / 1000)}s`;
+                    bar.style.width = `${ratio * 100}%`;
+                    bar.style.backgroundColor = `hsl(${210 + 150 * (1 - ratio)}, 85%, 50%)`;
+                    bar.setAttribute('aria-valuenow', String(Math.ceil(remaining / 1000)));
                 };
                 resume.addEventListener('click', () => finish('resume'));
                 fresh.addEventListener('click', () => finish('new'));
@@ -1361,7 +1368,7 @@
                 });
                 parent.appendChild(overlay);
                 tick();
-                ticker = setInterval(tick, 1000);
+                ticker = setInterval(tick, 100);
                 timeout = setTimeout(() => finish('resume'), 60000);
                 resume.focus();
             });
