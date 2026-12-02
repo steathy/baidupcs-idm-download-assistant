@@ -44,10 +44,40 @@ const IDM_HANDOFF = 'auto';   // 'auto' | 'http' | 'browser'
 
 The two routes are explained under [What this fork changes](#what-this-fork-changes).
 
+## Send to aria2 / Mister Download Manager (RPC下载)
+
+**RPC下载** pushes Baidu files to any program that speaks aria2's JSON-RPC: aria2 itself, Motrix, or
+[Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager) (MDM) running on a server or NAS,
+which then downloads them there.
+
+1. Turn on the program's RPC. MDM needs a build containing its aria2 RPC support; the official v0.5.2 release
+   does not include it. Tested with upstream commit
+   [`ee96b2b373a7`](https://github.com/anefzaoui/misterdownloadmanager/commit/ee96b2b373a790947de998d05074f6457c72d381).
+   For MDM in Docker: `MDM_ARIA2=on`, `MDM_ARIA2_NETWORK=on`, a secret of at least 16 characters without
+   whitespace in `MDM_ARIA2_SECRET`, and port 6800 published (MDM's `docs/aria2-rpc.md`).
+2. Select files → **下载助手 → RPC下载 → 设置 RPC 参数**:
+   - RPC主机 `http://<server address>`, RPC端口 `6800`, RPC路径 `/jsonrpc`, RPC密钥 the secret.
+   - 保存路径: a folder **on the server**, for example `/downloads/baidu` for MDM in Docker (it must be inside
+     MDM's downloads folder), or empty to let the program choose.
+3. Closing settings reloads the page. Select your files again and reopen **下载助手 → RPC下载**, then click
+   **推送到 RPC 下载器** on a file, or **发送全部链接**.
+
+What is sent: the file's download link, which carries your Baidu access token, the file name, and the
+`User-Agent: pan.baidu.com` header the link needs. Your Baidu login cookie (BDUSS) is not sent, and the
+author's 网盘助手 extension is not needed. The program keeps the link, and so the token, in its download list:
+send only to a program you control on your own network. The RPC settings are shared by every site the script
+supports.
+
+If a send fails, the button shows the program's answer, for example `发送失败：Unauthorized` (wrong RPC密钥)
+or `发送失败：dir: a folder's whole path` (保存路径 is not an absolute path on the server).
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
+| RPC下载 button says `发送失败：Unauthorized` | The RPC密钥 in 设置 RPC 参数 does not match the program's secret. |
+| RPC下载 button says `发送失败：网络错误` | Wrong RPC主机/端口, the program is not running, or its RPC does not answer the network (MDM: `MDM_ARIA2_NETWORK=on` and port 6800 published). |
+| RPC下载 says `发送成功`, but the file later fails | Send success means the download program accepted the task. Check that program's task status and error; resume or retry the failed download there. |
 | Row says "后台请求未被 IDM 接管，已改为浏览器下载…" | IDM's advanced integration did not take that file. It skips one now and then, and always does if it is off or the file type is not in IDM's **File types** list. The file went to IDM's browser extension instead. |
 | A file keeps downloading in the browser (Chrome's download bar) | IDM's browser extension is disabled or not connected to IDM, or the type is not in IDM's **File types** list. |
 | Row shows "未能获取可被 IDM 接管的直链，使用自带浏览器下载" and a progress bar | The redirect lookup failed or timed out; the file is downloaded inside the page as in the original. |
@@ -112,6 +142,12 @@ All changes are marked `IDM fix` or `Fork:` in the code.
 5. **The "API下载" dialog closes on a click outside it** once every file in it has been handed to IDM (or to a
    browser download). Until then, and while a file still downloads inside the page, only ✕ closes it, so a
    stray click cannot cancel a running download.
+
+6. **RPC下载 on Baidu works without the author's 网盘助手 extension** (v1.1.0). It sends the download link with
+   the `pan.baidu.com` User-Agent and no BDUSS cookie, and the button shows the RPC program's error when a send
+   fails. See [Send to aria2 / Mister Download Manager](#send-to-aria2--mister-download-manager-rpc下载).
+   The "查看下载任务" button is gone on every site: it opened the author's website with your RPC address and
+   secret in the link.
 
 ## Limitations
 

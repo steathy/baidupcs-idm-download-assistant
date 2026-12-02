@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name              网盘直链下载助手IDM修复版
 // @namespace         https://github.com/steathy/baidupcs-idm-download-assistant
-// @version           1.0.3
+// @version           1.1.0
 // @author            YouXiaoHou
 // @description       非官方修改版，基于 网盘直链下载助手 6.2.7：修复百度网盘「API下载」无法唤起 IDM 的问题（百度把下载地址改为跳转到 HTTPS 节点后，IDM 无法接管，文件只能在浏览器内下载）。其余功能与原版相同。Unofficial fork: makes Baidu Netdisk "API下载" hand downloads to IDM again.
 // @license           AGPL-3.0-or-later
@@ -58,7 +58,7 @@
 // ==/UserScript==
 
 // ---------------------------------------------------------------------------------------------------------
-// Modified version - notice as required by AGPL-3.0 section 5(a).                  Modified on 2026-11-25.
+// Modified version - notice as required by AGPL-3.0 section 5(a).                  Modified on 2026-12-02.
 // Based on 网盘直链下载助手 v6.2.7 by YouXiaoHou (https://www.youxiaohou.com/, https://github.com/syhyz1990/baiduyun).
 // Changes in this fork (search for "IDM fix" / "Fork:" in the code):
 //   1. Baidu Netdisk "API下载": the download link is resolved to its final CDN address first and handed to
@@ -71,6 +71,10 @@
 //      browser download (IDM's browser extension) instead of being downloaded inside the page. A link that
 //      still carries the access token is never sent over plain HTTP or to a browser download. The "API下载"
 //      dialog closes on a click outside it once every file in it was handed to IDM.
+//   6. (2026-12-02, v1.1.0) Baidu "RPC下载" sends the download link with the pan.baidu.com User-Agent and no BDUSS
+//      cookie, so it works without the author's 网盘助手 extension (aria2, Motrix, Mister Download Manager), and
+//      shows the RPC program's error when a send fails. The "查看下载任务" button is removed on every site: it
+//      opened the author's website with the RPC address and secret in the link.
 // License: AGPL-3.0-or-later (unchanged), see LICENSE.
 // ---------------------------------------------------------------------------------------------------------
 
