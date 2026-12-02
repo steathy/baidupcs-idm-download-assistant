@@ -2,7 +2,9 @@
 
 An unofficial fork of [网盘直链下载助手](https://www.youxiaohou.com/) (PanLinker) v6.2.7 that makes its
 **API下载** mode on Baidu Netdisk hand downloads to **Internet Download Manager (IDM)** again.
-Everything else works as in the original.
+It also sends Baidu downloads to aria2-compatible servers without the separate 网盘助手 extension.
+With the custom MDM server changes described below, it can refresh an unfinished download's address and
+resume its saved progress.
 
 ## Install
 
@@ -73,18 +75,43 @@ or `发送失败：dir: a folder's whole path` (保存路径 is not an absolute 
 
 ### Resume an unfinished download with a fresh link
 
-With an MDM build that provides the `mdm.findResumable` and `mdm.refreshUri` RPC extensions, select the same
-file in Baidu and send it again. If its exact file name and byte size match an unfinished **paused or failed**
-file download, the dialog offers **Resume** or **Start new**. Resume is selected by default
-and accepted automatically after **60 seconds**. It replaces the existing task's address and keeps its
+**This v1.2.0 feature requires changes to both the userscript and MDM. Updating the script alone does not
+add address refresh to a stock MDM server.** Basic RPC sending works with the upstream build linked above;
+refresh/resume requires a custom server build providing both `mdm.findResumable` and `mdm.refreshUri`.
+
+| Component | Responsibility |
+|---|---|
+| This userscript | Passes the filename and raw byte size, detects the server's supported methods, and presents the Resume / Start new choice. |
+| Patched MDM server | Finds an eligible stopped task, rechecks it before changing anything, updates its URL and saved resume state, and starts that same task with its partial data. |
+
+The MDM source changes are maintained as a separate server patch, `patches/0001-rpc-refresh-resume.patch`,
+in the server's build repository. They are not included in this userscript repository and are not standard
+aria2 methods. The custom Docker image must be rebuilt with that patch; the userscript does not install it.
+
+To refresh a link:
+
+1. Keep the unfinished task and its partial files in MDM. If it is still running, pause it first.
+2. Return to Baidu, select the same file, reopen **下载助手 → RPC下载**, and push it again to obtain and send a
+   fresh address.
+3. If its exact filename and known byte size match an unfinished **paused or failed** file download, choose
+   **Resume** to update that task's address, or **Start new** to create a separate task.
+
+The choice dialog is in English and has equal-sized buttons. **Resume is the default**, automatically
+accepted after **60 seconds**. A thin bar at the bottom shrinks from right to left and changes from blue
+to red, with the remaining seconds in the bottom-right corner. Resume keeps the existing task and its
 downloaded data; MDM still checks the file's validators and overlapping bytes before continuing.
 
 Active and completed downloads are not matched. If several stopped tasks match, MDM offers the one with
 the most downloaded bytes (the newest task breaks a tie). Closing the download window cancels the pending
 choice and remaining queued sends. **发送全部链接** handles files one at a time so dialogs do not overlap.
+This serializes sending and decisions, not the downloads themselves; accepted tasks may download concurrently.
 
-These are custom MDM extensions, not standard aria2 methods. Ordinary aria2, Motrix and older MDM builds
-continue to receive new tasks as before. An unknown file size also follows the normal new-task path.
+The script discovers support through `system.listMethods`. Ordinary aria2, Motrix and MDM builds without
+both extensions continue to receive new tasks as before. An unknown file size also follows the normal
+new-task path. Refresh errors are shown without silently creating a duplicate.
+
+This is a user-triggered refresh: the script does not periodically renew Baidu links or guarantee that
+network errors are fixed. Filename and size matching is not a cryptographic file-identity check.
 
 ## Troubleshooting
 
@@ -93,6 +120,7 @@ continue to receive new tasks as before. An unknown file size also follows the n
 | RPC下载 button says `发送失败：Unauthorized` | The RPC密钥 in 设置 RPC 参数 does not match the program's secret. |
 | RPC下载 button says `发送失败：网络错误` | Wrong RPC主机/端口, the program is not running, or its RPC does not answer the network (MDM: `MDM_ARIA2_NETWORK=on` and port 6800 published). |
 | RPC下载 says `发送成功`, but the file later fails | Send success means the download program accepted the task. Check that program's task status and error; resume or retry the failed download there. |
+| Sending the same file shows no Resume dialog | The server needs both custom MDM refresh methods, and a stopped unfinished task must have the exact filename and known byte size. Active/completed tasks are not candidates. |
 | Row says "后台请求未被 IDM 接管，已改为浏览器下载…" | IDM's advanced integration did not take that file. It skips one now and then, and always does if it is off or the file type is not in IDM's **File types** list. The file went to IDM's browser extension instead. |
 | A file keeps downloading in the browser (Chrome's download bar) | IDM's browser extension is disabled or not connected to IDM, or the type is not in IDM's **File types** list. |
 | Row shows "未能获取可被 IDM 接管的直链，使用自带浏览器下载" and a progress bar | The redirect lookup failed or timed out; the file is downloaded inside the page as in the original. |
@@ -163,6 +191,11 @@ All changes are marked `IDM fix` or `Fork:` in the code.
    fails. See [Send to aria2 / Mister Download Manager](#send-to-aria2--mister-download-manager-rpc下载).
    The "查看下载任务" button is gone on every site: it opened the author's website with your RPC address and
    secret in the link.
+
+7. **Refresh and resume stopped MDM downloads** (v1.2.0). With the separately patched MDM server, a matching
+   filename and byte size opens an English Resume / Start new dialog. Resume preserves progress and is
+   accepted after a 60-second countdown. Bulk sends process choices in sequence; closing cancels pending
+   work. See [Resume an unfinished download with a fresh link](#resume-an-unfinished-download-with-a-fresh-link).
 
 ## Limitations
 
