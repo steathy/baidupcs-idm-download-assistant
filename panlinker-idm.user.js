@@ -895,13 +895,11 @@
                 target.find('.pl-loading').remove();
                 target.prepend(base.createLoading());
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
-                if (res === 'success') {
-                    $('.listener-rpc-task').show();
+                // Fork: the RPC program's own error is shown (e.g. a wrong secret: "Unauthorized").
+                if (res.ok) {
                     target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
-                } else if (res === 'assistant') {
-                    target.addClass('pl-btn-danger').html(`${pan.init[5]}👉<a href="${pan.assistant}" target="_blank" class="pl-a">点击此处安装</a>👈`);
                 } else {
-                    target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
+                    target.addClass('pl-btn-danger').text(this.rpcFailText(res)).animate({opacity: '0.5'}, "slow");
                 }
             });
             doc.on('click', '.listener-send-rpc', (e) => {
@@ -910,13 +908,6 @@
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
-            });
-            doc.on('click', '.listener-rpc-task', () => {
-                let rpc = JSON.stringify({
-                    domain: base.getValue('setting_rpc_domain'),
-                    port: base.getValue('setting_rpc_port'),
-                }), url = `${pan.d}/?rpc=${base.e(rpc)}#${base.getValue('setting_rpc_token')}`;
-                GM_openInTab(url, {active: true});
             });
             document.documentElement.addEventListener('mouseup', (e) => {
                 if (e.target.nodeName === 'A' && ~e.target.className.indexOf('pl-a')) {
@@ -1247,42 +1238,45 @@
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button><button class="pl-btn-primary pl-btn-success listener-rpc-task" style="margin-left: 10px;display: none">查看下载任务</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
             }
             if (mode === 'curl')
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
             return content;
         },
 
+        // Fork: RPC下载 sends the dlink (it carries the access token) with the pan.baidu.com User-Agent it needs and
+        // no BDUSS cookie, so the author's 网盘助手 extension is not needed. Works with aria2, Motrix and Mister
+        // Download Manager's aria2 RPC. Resolves to {ok: true} or {ok: false, message}.
         async sendLinkToRPC(filename, link) {
             let rpc = {
                 domain: base.getValue('setting_rpc_domain'),
                 port: base.getValue('setting_rpc_port'),
                 path: base.getValue('setting_rpc_path'),
                 token: base.getValue('setting_rpc_token'),
-                dir: base.getValue('setting_rpc_dir'),
+                dir: String(base.getValue('setting_rpc_dir') || '').trim(),
             };
-            let BDUSS = this.getBDUSS();
-            if (!BDUSS) return 'assistant';
-
+            let options = {out: filename, header: [`User-Agent: ${pan.ua}`]};
+            if (rpc.dir) options.dir = rpc.dir;
             let url = `${rpc.domain}:${rpc.port}${rpc.path}`;
             let rpcData = {
                 id: new Date().getTime(),
                 jsonrpc: '2.0',
                 method: 'aria2.addUri',
-                params: [`token:${rpc.token}`, [link], {
-                    dir: rpc.dir,
-                    out: filename,
-                    header: [`User-Agent: ${pan.ua}`, `Cookie: BDUSS=${BDUSS}`]
-                }]
+                params: [`token:${rpc.token}`, [link], options]
             };
             try {
                 let res = await base.post(url, rpcData, {"User-Agent": pan.ua}, '');
-                if (res.result) return 'success';
-                return 'fail';
+                if (res && res.result) return {ok: true};
+                return {ok: false, message: (res && res.error && res.error.message) || '未知错误'};
             } catch (e) {
-                return 'fail';
+                return {ok: false, message: (e && e.error) || '网络错误'};
             }
+        },
+
+        // Fork: the text of an RPC下载 button whose send failed.
+        rpcFailText(res) {
+            return `发送失败：${res.message}`;
         },
 
         getSelectedList() {
@@ -1431,7 +1425,6 @@
                 target.prepend(base.createLoading());
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
                 if (res === 'success') {
-                    $('.listener-rpc-task').show();
                     target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
                 } else {
                     target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
@@ -1443,13 +1436,6 @@
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
-            });
-            doc.on('click', '.listener-rpc-task', () => {
-                let rpc = JSON.stringify({
-                    domain: base.getValue('setting_rpc_domain'),
-                    port: base.getValue('setting_rpc_port'),
-                }), url = `${pan.d}/?rpc=${base.e(rpc)}#${base.getValue('setting_rpc_token')}`;
-                GM_openInTab(url, {active: true});
             });
         },
 
@@ -1628,7 +1614,7 @@
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button><button class="pl-btn-primary pl-btn-success listener-rpc-task" style="margin-left: 10px;display: none">查看下载任务</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
             }
             if (mode === 'curl')
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
@@ -1769,7 +1755,6 @@
                 target.prepend(base.createLoading());
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
                 if (res === 'success') {
-                    $('.listener-rpc-task').show();
                     target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
                 } else {
                     target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
@@ -1781,13 +1766,6 @@
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
-            });
-            doc.on('click', '.listener-rpc-task', () => {
-                let rpc = JSON.stringify({
-                    domain: base.getValue('setting_rpc_domain'),
-                    port: base.getValue('setting_rpc_port'),
-                }), url = `${pan.d}/?rpc=${base.e(rpc)}#${base.getValue('setting_rpc_token')}`;
-                GM_openInTab(url, {active: true});
             });
         },
 
@@ -1960,7 +1938,7 @@
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button><button class="pl-btn-primary pl-btn-success listener-rpc-task" style="margin-left: 10px;display: none">查看下载任务</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
             }
             if (mode === 'curl')
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
@@ -2098,7 +2076,6 @@
                 target.prepend(base.createLoading());
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
                 if (res === 'success') {
-                    $('.listener-rpc-task').show();
                     target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
                 } else {
                     target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
@@ -2110,13 +2087,6 @@
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
-            });
-            doc.on('click', '.listener-rpc-task', () => {
-                let rpc = JSON.stringify({
-                    domain: base.getValue('setting_rpc_domain'),
-                    port: base.getValue('setting_rpc_port'),
-                }), url = `${pan.d}/?rpc=${base.e(rpc)}#${base.getValue('setting_rpc_token')}`;
-                GM_openInTab(url, {active: true});
             });
         },
 
@@ -2294,7 +2264,7 @@
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button><button class="pl-btn-primary pl-btn-success listener-rpc-task" style="margin-left: 10px;display: none">查看下载任务</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
             }
             if (mode === 'curl')
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
@@ -2438,7 +2408,6 @@
                 target.prepend(base.createLoading());
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
                 if (res === 'success') {
-                    $('.listener-rpc-task').show();
                     target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
                 } else {
                     target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
@@ -2450,13 +2419,6 @@
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
-            });
-            doc.on('click', '.listener-rpc-task', () => {
-                let rpc = JSON.stringify({
-                    domain: base.getValue('setting_rpc_domain'),
-                    port: base.getValue('setting_rpc_port'),
-                }), url = `${pan.d}/?rpc=${base.e(rpc)}#${base.getValue('setting_rpc_token')}`;
-                GM_openInTab(url, {active: true});
             });
         },
 
@@ -2585,7 +2547,7 @@
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button><button class="pl-btn-primary pl-btn-success listener-rpc-task" style="margin-left: 10px;display: none">查看下载任务</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
             }
             if (mode === 'curl')
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
@@ -2728,7 +2690,6 @@
                 target.prepend(base.createLoading());
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
                 if (res === 'success') {
-                    $('.listener-rpc-task').show();
                     target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
                 } else {
                     target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
@@ -2740,13 +2701,6 @@
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
-            });
-            doc.on('click', '.listener-rpc-task', () => {
-                let rpc = JSON.stringify({
-                    domain: base.getValue('setting_rpc_domain'),
-                    port: base.getValue('setting_rpc_port'),
-                }), url = `${pan.d}/?rpc=${base.e(rpc)}#${base.getValue('setting_rpc_token')}`;
-                GM_openInTab(url, {active: true});
             });
         },
 
@@ -2968,7 +2922,7 @@
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button><button class="pl-btn-primary pl-btn-success listener-rpc-task" style="margin-left: 10px;display: none">查看下载任务</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
             }
             if (mode === 'curl')
                 content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
