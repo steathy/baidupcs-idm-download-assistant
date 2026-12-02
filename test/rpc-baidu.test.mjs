@@ -3,6 +3,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createUi} from './ui-harness.mjs';
 
 const SRC = readFileSync(new URL('../panlinker-idm.user.js', import.meta.url), 'utf8');
 const BAIDU_START = '    let baidu = {';
@@ -48,8 +49,8 @@ function makeBaidu({settings = {}, answer = OK_ANSWER, reject, replies, choice =
     const pan = {ua: 'pan.baidu.com', init: [], assistant: 'https://example.invalid/assistant'};
     const methods = ['        async sendLinkToRPC(', '        rpcFailText(res) {', '        cdnOf(final) {']
         .map(baiduMethod).filter(Boolean);
-    const baidu = new Function('base', 'pan', 'final',
-        `return {${methods.join(',\n')},\ngetBDUSS() { return ''; },\nasync getFinalLink() { return final; }};`)(base, pan, final);
+    const baidu = new Function('base', 'pan', 'final', 'ui',
+        `return {${methods.join(',\n')},\ngetBDUSS() { return ''; },\nasync getFinalLink() { return final; }};`)(base, pan, final, createUi());
     const choices = [];
     baidu.chooseRpcResume = async (_button, match) => { choices.push(match); return choice; };
     return {baidu, calls, choices};
@@ -151,8 +152,8 @@ test('a stale match rejected by MDM is reported without starting a duplicate', a
 test('bulk sends are serialized, duplicate clicks share work, and detached rows are skipped', async () => {
     const view = {};
     for (const name of ['find', 'remove', 'prepend', 'toggleClass', 'text']) view[name] = () => view;
-    const baidu = new Function('$', 'base', `return {${baiduMethod('        queueRpcSend(')}};`)(
-        () => view, {createLoading: () => ''});
+    const baidu = new Function('$', 'base', 'ui', `return {${baiduMethod('        queueRpcSend(')}};`)(
+        () => view, {createLoading: () => ''}, createUi());
     const sent = [];
     let finishFirst;
     baidu.sendLinkToRPC = async name => {
@@ -179,8 +180,8 @@ test('bulk sends are serialized, duplicate clicks share work, and detached rows 
 test('closing animation cancels queued rows while their DOM is still attached', async () => {
     const view = {};
     for (const name of ['find', 'remove', 'prepend', 'toggleClass', 'text']) view[name] = () => view;
-    const baidu = new Function('$', 'base', `return {${baiduMethod('        queueRpcSend(')}};`)(
-        () => view, {createLoading: () => ''});
+    const baidu = new Function('$', 'base', 'ui', `return {${baiduMethod('        queueRpcSend(')}};`)(
+        () => view, {createLoading: () => ''}, createUi());
     const popup = {dataset: {}};
     baidu.rpcFailText = () => 'Cancelled';
     const button = name => ({isConnected: true, closest: () => popup, dataset: {filename: name, link: DLINK, bytes: '1000'}});

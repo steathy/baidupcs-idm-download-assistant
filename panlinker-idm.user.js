@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name              网盘直链下载助手IDM修复版
 // @namespace         https://github.com/steathy/baidupcs-idm-download-assistant
-// @version           1.2.0
+// @version           1.3.0
 // @author            YouXiaoHou
 // @description       非官方修改版，基于 网盘直链下载助手 6.2.7：修复百度网盘「API下载」无法唤起 IDM 的问题（百度把下载地址改为跳转到 HTTPS 节点后，IDM 无法接管，文件只能在浏览器内下载）。其余功能与原版相同。Unofficial fork: makes Baidu Netdisk "API下载" hand downloads to IDM again.
 // @license           AGPL-3.0-or-later
@@ -78,6 +78,9 @@
 //   7. (2026-12-02, v1.2.0) On MDM builds supporting RPC address refresh, a matching stopped Baidu download
 //      offers Resume or Start new. Resume keeps its progress and is selected automatically after 60 seconds.
 //      Bulk RPC sends are serialized so each choice stays attached to its file.
+//   8. (2026-12-02, v1.3.0) Assistant settings includes a Chinese/English UI selector (Chinese by default),
+//      including the RPC resume choice. A completed RPC send dialog closes on an outside click once every
+//      row succeeded, while unsent, pending and failed rows keep it open.
 // License: AGPL-3.0-or-later (unchanged), see LICENSE.
 // ---------------------------------------------------------------------------------------------------------
 
@@ -115,6 +118,144 @@
         footer: 'pl-footer'
     };
 
+    // Fork: translate only assistant-owned UI strings, never filenames, URLs or RPC data.
+    const ui = {
+        en: {
+            '界面语言 / Language': 'Language / 界面语言',
+            '关闭设置后刷新页面并应用语言。': 'Close settings to reload the page and apply the language.',
+            '助手设置': 'Assistant settings',
+            '助手配置': 'Assistant settings',
+            '下载助手': 'Downloads',
+            '⚙️ 设置': '⚙️ Settings',
+            'API下载': 'API download',
+            'Aria下载': 'Aria download',
+            'RPC下载': 'RPC download',
+            'cURL下载': 'cURL download',
+            'BC下载': 'BitComet download',
+            'RPC主机': 'RPC host',
+            'RPC端口': 'RPC port',
+            'RPC路径': 'RPC path',
+            'RPC密钥': 'RPC secret',
+            '保存路径': 'Save folder',
+            '终端类型': 'Terminal type',
+            '主题颜色': 'Theme color',
+            '主机地址，需带上http(s)://': 'Server address, including http(s)://',
+            '端口号，例如：Motrix为16800': 'Port, for example 16800 for Motrix',
+            '路径，默认为/jsonrpc': 'Path, default /jsonrpc',
+            '无密钥无需填写': 'Leave blank if no secret is required',
+            '文件下载后保存路径，例如：D:': 'Download folder, for example D:',
+            'Linux 终端': 'Linux terminal',
+            'MacOS 终端': 'macOS terminal',
+            '设置成功！': 'Settings saved!',
+            '推送到 RPC 下载器': 'Send to RPC downloader',
+            '发送全部链接': 'Send all links',
+            '设置 RPC 参数（当前为：{value}）': 'RPC settings (current: {value})',
+            '设置终端类型（当前为：{value}）': 'Terminal settings (current: {value})',
+            '发送完成，发送结果见上方按钮！': 'Finished sending. See the results above.',
+            '发送成功，快去看看吧！': 'Sent successfully. Check your downloader.',
+            '已更新下载地址，继续下载！': 'Address updated. Download resumed!',
+            '发送失败，请检查您的RPC配置信息！': 'Send failed. Check your RPC settings.',
+            '发送失败：{message}': 'Send failed: {message}',
+            '未知错误': 'Unknown error',
+            '网络错误': 'Network error',
+            '已取消': 'Cancelled',
+            '继续下载或新建任务': 'Resume or start a new download',
+            '关闭下载窗口': 'Close download window',
+            '发现未完成的下载': 'Unfinished download found',
+            '已下载 {done} / {total}': 'Downloaded {done} of {total}',
+            '文件名和大小相同。继续下载会更新地址并保留已有进度。': 'Same filename and size. Resume updates the address and keeps your downloaded data.',
+            '继续下载': 'Resume',
+            '新建下载': 'Start new',
+            '自动继续': 'Auto-resume',
+            '距离自动继续的剩余时间': 'Time until automatic resume',
+            '{seconds}秒': '{seconds}s',
+            '复制全部链接': 'Copy all links',
+            '复制文件名': 'Copy filename',
+            '复制镜像地址': 'Copy mirror URLs',
+            '复制成功': 'Copied',
+            '复制成功，快去粘贴吧！': 'Copied. Ready to paste.',
+            '点击复制aria2c链接': 'Click to copy the aria2c command',
+            '点击复制curl链接': 'Click to copy the curl command',
+            '点击用比特彗星下载': 'Click to download with BitComet',
+            '取消下载': 'Cancel download',
+            '返回': 'Back',
+            '详见此处': 'Learn more',
+            '点击此处安装': 'Click here to install',
+            '此模式需要安装网盘助手扩展。': 'This mode requires the companion extension.',
+            '提示': 'Notice',
+            '确定': 'OK',
+            '重新输入': 'Try again',
+            '点击保存': 'Save to my drive',
+            '点击切换': 'Switch view',
+            '切换成功，请重新获取下载链接！': 'View changed. Get the download links again.',
+            '列表视图': 'List view',
+            '请先切换到 ': 'First switch to ',
+            '）后获取！': ') before getting links.',
+            '提示：请先勾选要下载的文件！': 'Select the files you want to download first.',
+            '提示：请打开文件夹后勾选文件！': 'Open the folder, then select files.',
+            '提示：请先登录网盘！': 'Sign in to your drive first.',
+            '提示：请先登录网盘后刷新页面！': 'Sign in to your drive, then reload the page.',
+            '提示：单次最多可勾选 20 个文件！': 'Select no more than 20 files at a time.',
+            '提示：页面过期，请刷新重试！': 'The page expired. Reload it and try again.',
+            '提示：Token过期，请刷新网页后重试！': 'The token expired. Reload the page and try again.',
+            '提示：获取下载链接失败！请刷新网页后重试！': 'Could not get download links. Reload the page and try again.',
+            '提示：获取链接失败！': 'Could not get the download link.',
+            '获取下载地址失败，请刷新重试！': 'Could not get the download address. Reload and try again.',
+            '提示：请先[转存]文件，👉前往[我的网盘]中下载！': 'Save the files to your drive first, then download them from My drive.',
+            '提示：请将文件': 'Save the files to ',
+            '[保存到网盘]': '[Save to my drive]',
+            '👉前往': ' then open ',
+            '[我的网盘]': '[My drive]',
+            '中下载！': ' to download them.',
+            '正在获取可被 IDM 接管的直链…': 'Getting a direct link for IDM…',
+            '正在唤起 IDM…': 'Opening IDM…',
+            '已成功唤起IDM，请查看IDM下载框！': 'Sent to IDM. Check its download window.',
+            '后台请求未被 IDM 接管，已改为浏览器下载': 'IDM did not intercept the request; starting a browser download',
+            '已发起浏览器下载': 'Browser download started',
+            '，IDM 会自动接管；若未弹出 IDM，则由浏览器直接下载。': '. IDM should take over; otherwise your browser downloads the file.',
+            '未能获取可被 IDM 接管的直链，使用自带浏览器下载': 'Could not get an IDM-ready link. Downloading in the page.',
+            '未发现IDM，使用自带浏览器下载': 'IDM was not detected. Downloading in the page.',
+            '下载完成，正在弹出浏览器下载框！': 'Download complete. Opening the browser save dialog.',
+            '如何唤起IDM？': 'How to enable IDM?',
+            '若没有弹出IDM下载框，找到IDM ': 'If IDM does not open, go to IDM ',
+            '选项': 'Options',
+            '文件类型': 'File types',
+            '第一个框': 'the first field',
+            ' 中添加后缀 ': ' and add the extension ',
+        },
+        language() {
+            return GM_getValue('setting_language') === 'en' ? 'en' : 'zh';
+        },
+        t(text, values = {}) {
+            const translated = this.language() === 'en' && Object.prototype.hasOwnProperty.call(this.en, text)
+                ? this.en[text] : text;
+            return String(translated).replace(/\{(\w+)\}/g, (match, key) =>
+                Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : match);
+        },
+        dialogTitle(kind, original) {
+            if (this.language() !== 'en') return original;
+            return this.t({api: 'API下载', aria: 'Aria下载', rpc: 'RPC下载', curl: 'cURL下载', bc: 'BC下载'}[kind] || original);
+        },
+        dialogFooter(kind, original) {
+            if (this.language() !== 'en') return original;
+            return {
+                api: 'Click a file link to download it.',
+                aria: 'Copy the command and run it with aria2, or open it with your download program.',
+                rpc: 'Send links to the server configured in Assistant settings. Sent means the task was accepted.',
+                curl: 'Copy the command and run it in your selected terminal.',
+                bc: 'Open a link with BitComet.',
+                settings: 'Settings are saved automatically. Closing this window reloads the page.',
+            }[kind] || '';
+        },
+        canCloseRpc(popup) {
+            if (!popup || popup.querySelector('.pl-rpc-resume-choice')) return false;
+            const rows = Array.from(popup.querySelectorAll('.listener-link-rpc'));
+            return rows.length > 0 && rows.every(row => row.dataset.rpcSent === '1'
+                && !row._rpcPending && row.dataset.rpcPending !== '1');
+        },
+    };
+    // End assistant UI language helpers.
+
     const terminalType = {
         wc: "Windows CMD",
         wp: "Windows PowerShell",
@@ -137,19 +278,19 @@
 
     const message = {
         success: (text) => {
-            toast.fire({title: text, icon: 'success'});
+            toast.fire({title: ui.t(text), icon: 'success'});
         },
         error: (text) => {
-            toast.fire({title: text, icon: 'error'});
+            toast.fire({title: ui.t(text), icon: 'error'});
         },
         warning: (text) => {
-            toast.fire({title: text, icon: 'warning'});
+            toast.fire({title: ui.t(text), icon: 'warning'});
         },
         info: (text) => {
-            toast.fire({title: text, icon: 'info'});
+            toast.fire({title: ui.t(text), icon: 'info'});
         },
         question: (text) => {
-            toast.fire({title: text, icon: 'question'});
+            toast.fire({title: ui.t(text), icon: 'question'});
         }
     };
 
@@ -387,6 +528,9 @@
 
         initDefaultConfig() {
             let value = [{
+                name: 'setting_language',
+                value: 'zh'
+            }, {
                 name: 'setting_rpc_domain',
                 value: 'http://localhost'
             }, {
@@ -423,35 +567,39 @@
         showSetting() {
             let dom = '', btn = '',
                 colorList = ['#09AAFF', '#cc3235', '#526efa', '#518c17', '#ed944b', '#f969a5', '#bca280'];
-            dom += `<label class="pl-setting-label"><div class="pl-label">RPC主机</div><input type="text"  placeholder="主机地址，需带上http(s)://" class="pl-input listener-domain" value="${base.getValue('setting_rpc_domain')}"></label>`;
-            dom += `<label class="pl-setting-label"><div class="pl-label">RPC端口</div><input type="text" placeholder="端口号，例如：Motrix为16800" class="pl-input listener-port" value="${base.getValue('setting_rpc_port')}"></label>`;
-            dom += `<label class="pl-setting-label"><div class="pl-label">RPC路径</div><input type="text" placeholder="路径，默认为/jsonrpc" class="pl-input listener-path" value="${base.getValue('setting_rpc_path')}"></label>`;
-            dom += `<label class="pl-setting-label"><div class="pl-label">RPC密钥</div><input type="text" placeholder="无密钥无需填写" class="pl-input listener-token" value="${base.getValue('setting_rpc_token')}"></label>`;
-            dom += `<label class="pl-setting-label"><div class="pl-label">保存路径</div><input type="text" placeholder="文件下载后保存路径，例如：D:" class="pl-input listener-dir" value="${base.getValue('setting_rpc_dir')}"></label>`;
+            dom += `<label class="pl-setting-label"><div class="pl-label">${ui.t('界面语言 / Language')}</div><select class="pl-input listener-language" aria-label="Language"><option value="zh" ${ui.language() === 'zh' ? 'selected' : ''}>简体中文</option><option value="en" ${ui.language() === 'en' ? 'selected' : ''}>English</option></select></label><p style="margin:4px 0 12px;font-size:12px">${ui.t('关闭设置后刷新页面并应用语言。')}</p>`;
+            dom += `<label class="pl-setting-label"><div class="pl-label">${ui.t("RPC主机")}</div><input type="text"  placeholder="${ui.t("主机地址，需带上http(s)://")}" class="pl-input listener-domain" value="${base.getValue('setting_rpc_domain')}"></label>`;
+            dom += `<label class="pl-setting-label"><div class="pl-label">${ui.t("RPC端口")}</div><input type="text" placeholder="${ui.t("端口号，例如：Motrix为16800")}" class="pl-input listener-port" value="${base.getValue('setting_rpc_port')}"></label>`;
+            dom += `<label class="pl-setting-label"><div class="pl-label">${ui.t("RPC路径")}</div><input type="text" placeholder="${ui.t("路径，默认为/jsonrpc")}" class="pl-input listener-path" value="${base.getValue('setting_rpc_path')}"></label>`;
+            dom += `<label class="pl-setting-label"><div class="pl-label">${ui.t("RPC密钥")}</div><input type="text" placeholder="${ui.t("无密钥无需填写")}" class="pl-input listener-token" value="${base.getValue('setting_rpc_token')}"></label>`;
+            dom += `<label class="pl-setting-label"><div class="pl-label">${ui.t("保存路径")}</div><input type="text" placeholder="${ui.t("文件下载后保存路径，例如：D:")}" class="pl-input listener-dir" value="${base.getValue('setting_rpc_dir')}"></label>`;
 
             colorList.forEach((v) => {
                 btn += `<div data-color="${v}" style="background: ${v};border: 1px solid ${v}" class="pl-color-box listener-color ${v === base.getValue('setting_theme_color') ? 'checked' : ''}"></div>`;
             });
-            dom += `<label class="pl-setting-label"><div class="pl-label">终端类型</div><select class="pl-input listener-terminal">`;
+            dom += `<label class="pl-setting-label"><div class="pl-label">${ui.t("终端类型")}</div><select class="pl-input listener-terminal">`;
             Object.keys(terminalType).forEach(k => {
-                dom += `<option value="${k}" ${base.getValue('setting_terminal_type') === k ? 'selected' : ''}>${terminalType[k]}</option>`;
+                dom += `<option value="${k}" ${base.getValue('setting_terminal_type') === k ? 'selected' : ''}>${ui.t(terminalType[k])}</option>`;
             });
             dom += `</select></label>`;
-            dom += `<label class="pl-setting-label"><div class="pl-label">主题颜色</div> <div class="pl-color">${btn}<div></label>`;
+            dom += `<label class="pl-setting-label"><div class="pl-label">${ui.t("主题颜色")}</div> <div class="pl-color">${btn}<div></label>`;
             dom = '<div>' + dom + '</div>';
 
             Swal.fire({
-                title: '助手配置',
+                title: ui.t('助手配置'),
                 html: dom,
                 icon: 'info',
                 showCloseButton: true,
                 showConfirmButton: false,
-                footer: pan.footer,
+                footer: ui.dialogFooter('settings', pan.footer),
             }).then(() => {
                 message.success('设置成功！');
                 history.go(0);
             });
 
+            doc.off('change.pl-language', '.listener-language').on('change.pl-language', '.listener-language', e => {
+                base.setValue('setting_language', e.currentTarget.value === 'en' ? 'en' : 'zh');
+            });
             doc.on('click', '.listener-color', async (e) => {
                 base.setValue('setting_theme_color', e.target.dataset.color);
                 message.success('设置成功！');
@@ -478,7 +626,7 @@
         },
 
         registerMenuCommand() {
-            GM_registerMenuCommand('⚙️ 设置', () => {
+            GM_registerMenuCommand(ui.t('⚙️ 设置'), () => {
                 this.showSetting();
             });
         },
@@ -597,7 +745,7 @@
             .xunlei-button:hover {background: #619bff}
             .quark-button {display: inline-flex; align-items: center; justify-content: center; border: 1px solid #ddd; border-radius: 8px; white-space: nowrap; flex-shrink: 0; font-size: 14px; line-height: 1.5; outline: 0; color: #333; background: #fff; margin-right: 10px; padding: 0px 14px; position: relative; cursor: pointer; height: 36px;}
             .quark-button:hover { background:#f6f6f6 }
-            .pl-dropdown-menu {position: absolute;right: 0;top: 30px;padding: 5px 0;color: rgb(37, 38, 43);background: #fff;z-index: 999;width: 102px;border: 1px solid #ddd;border-radius: 10px; box-shadow: 0 0 1px 1px rgb(28 28 32 / 5%), 0 8px 24px rgb(28 28 32 / 12%);}
+            .pl-dropdown-menu {position: absolute;right: 0;top: 30px;padding: 5px 0;color: rgb(37, 38, 43);background: #fff;z-index: 999;width: ${ui.language() === 'en' ? 160 : 102}px;border: 1px solid #ddd;border-radius: 10px; box-shadow: 0 0 1px 1px rgb(28 28 32 / 5%), 0 8px 24px rgb(28 28 32 / 12%);}
             .pl-dropdown-menu-item { height: 30px;display: flex;align-items: center;justify-content: center;cursor:pointer }
             .pl-dropdown-menu-item:hover { background-color: rgba(132,133,141,0.08);}
             .pl-button .pl-dropdown-menu { display: none; }
@@ -638,7 +786,7 @@
                 html: `<div><img style="width: 250px;margin-bottom: 10px;" src="${pan.img}" alt="${pan.img}"><input class="swal2-input" id="init" type="text" placeholder="${pan.init[1]}"></div>`,
                 allowOutsideClick: false,
                 showCloseButton: true,
-                confirmButtonText: '确定'
+                confirmButtonText: ui.t("确定")
             });
             if (result.isDismissed && result.dismiss === 'close') return;
             if (pan.num === $('#init').val() || pan.license === $('#init').val()) {
@@ -652,7 +800,7 @@
                 await Swal.fire({
                     title: pan.init[3],
                     text: pan.init[4],
-                    confirmButtonText: '重新输入',
+                    confirmButtonText: ui.t("重新输入"),
                     imageUrl: pan.img,
                 });
                 await this.initDialog();
@@ -724,7 +872,7 @@
             }
             return {
                 link: pan.assistant,
-                text: pan.init[5]
+                text: ui.language() === 'en' ? ui.t('此模式需要安装网盘助手扩展。') : pan.init[5]
             };
         },
 
@@ -737,7 +885,7 @@
             }
             return {
                 link: pan.assistant,
-                text: pan.init[5]
+                text: ui.language() === 'en' ? ui.t('此模式需要安装网盘助手扩展。') : pan.init[5]
             };
         },
 
@@ -750,7 +898,7 @@
             }
             return {
                 link: pan.assistant,
-                text: pan.init[5]
+                text: ui.language() === 'en' ? ui.t('此模式需要安装网盘助手扩展。') : pan.init[5]
             };
         },
 
@@ -786,7 +934,9 @@
             });
 
             doc.on('click', '.pl-button-mode', (e) => {
-                mode = e.target.dataset.mode;
+                const selectedMode = e.currentTarget.dataset.mode;
+                if (!selectedMode) return; // Assistant settings is not a download mode.
+                mode = selectedMode;
                 Swal.showLoading();
                 this.getPCSLink();
             });
@@ -804,18 +954,18 @@
                 if (o.link[0].dataset.resolving) return;
                 o.link[0].dataset.resolving = '1';
                 let label = o.link.text();
-                o.link.text('正在获取可被 IDM 接管的直链…');
+                o.link.text(ui.t("正在获取可被 IDM 接管的直链…"));
                 let target = await this.getIdmTarget(o.link[0].dataset.link, filename);
                 let taken = null;
                 if (target.route === 'http' && document.contains(o.link[0])) {
-                    o.link.text('正在唤起 IDM…');
+                    o.link.text(ui.t("正在唤起 IDM…"));
                     taken = await this.idmHttpHandoff(target.url);
                 }
                 delete o.link[0].dataset.resolving;
                 if (!document.contains(o.link[0])) return;
                 if (taken) {
                     o.link[0].dataset.handedOff = 'idm';
-                    o.link.text('已成功唤起IDM，请查看IDM下载框！').animate({opacity: '0.5'}, "slow");
+                    o.link.text(ui.t("已成功唤起IDM，请查看IDM下载框！")).animate({opacity: '0.5'}, "slow");
                     return;
                 }
                 if (target.route !== 'original') {
@@ -823,12 +973,12 @@
                     // link to the browser's download manager, where IDM's browser extension takes it over
                     this.browserDownload(target.cdn);
                     o.link[0].dataset.handedOff = 'browser';
-                    o.link.text((taken === false ? '后台请求未被 IDM 接管，已改为浏览器下载' : '已发起浏览器下载') +
-                        '，IDM 会自动接管；若未弹出 IDM，则由浏览器直接下载。').animate({opacity: '0.5'}, "slow");
+                    o.link.text(ui.t(taken === false ? '后台请求未被 IDM 接管，已改为浏览器下载' : '已发起浏览器下载') +
+                        ui.t('，IDM 会自动接管；若未弹出 IDM，则由浏览器直接下载。')).animate({opacity: '0.5'}, "slow");
                     return;
                 }
                 o.link.text(label);
-                o.item.find('.pl-progress-tip').text('未能获取可被 IDM 接管的直链，使用自带浏览器下载');
+                o.item.find('.pl-progress-tip').text(ui.t("未能获取可被 IDM 接管的直链，使用自带浏览器下载"));
                 base.get(target.url, {"User-Agent": pan.ua}, 'blob', {filename, index});
                 ins[index] = setInterval(() => {
                     let prog = +progress[index] || 0;
@@ -837,7 +987,7 @@
                         o.link[0].dataset.handedOff = 'idm';
                         o.tip.hide();
                         o.progress.hide();
-                        o.link.text('已成功唤起IDM，请查看IDM下载框！').animate({opacity: '0.5'}, "slow").show();
+                        o.link.text(ui.t("已成功唤起IDM，请查看IDM下载框！")).animate({opacity: '0.5'}, "slow").show();
                         clearInterval(ins[index]);
                         idm[index] = false;
                     } else {
@@ -850,7 +1000,7 @@
                             clearInterval(ins[index]);
                             progress[index] = 0;
                             o.item.find('.pl-progress-stop').hide();
-                            o.item.find('.pl-progress-tip').html('下载完成，正在弹出浏览器下载框！');
+                            o.item.find('.pl-progress-tip').html(ui.t("下载完成，正在弹出浏览器下载框！"));
                         }
                     }
                 }, 500);
@@ -890,10 +1040,10 @@
             doc.on('click', '.listener-link-aria, .listener-copy-all', (e) => {
                 e.preventDefault();
                 if (!e.target.dataset.link) {
-                    $(e.target).removeClass('listener-copy-all').addClass('pl-btn-danger').html(`${pan.init[5]}👉<a href="${pan.assistant}" target="_blank" class="pl-a">点击此处安装</a>👈`);
+                    $(e.target).removeClass('listener-copy-all').addClass('pl-btn-danger').html(`${ui.language() === "en" ? ui.t("此模式需要安装网盘助手扩展。") : pan.init[5]}👉<a href="${pan.assistant}" target="_blank" class="pl-a">${ui.t("点击此处安装")}</a>👈`);
                 } else {
                     base.setClipboard(decodeURIComponent(e.target.dataset.link));
-                    $(e.target).text('复制成功，快去粘贴吧！').animate({opacity: '0.5'}, "slow");
+                    $(e.target).text(ui.t("复制成功，快去粘贴吧！")).animate({opacity: '0.5'}, "slow");
                 }
             });
             doc.on('click', '.listener-link-rpc', async (e) => {
@@ -905,7 +1055,7 @@
                 await Promise.all($('.listener-link-rpc').get().map(row => this.queueRpcSend(row)));
                 if (button.isConnected) {
                     button.disabled = false;
-                    $(button).text('发送完成，发送结果见上方按钮！').animate({opacity: '0.5'}, "slow");
+                    $(button).text(ui.t("发送完成，发送结果见上方按钮！")).animate({opacity: '0.5'}, "slow");
                 }
             });
             doc.on('click', '.listener-open-setting', () => {
@@ -1021,11 +1171,11 @@
         addButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="g-dropdown-button pointer pl-button"><div style="color:#fff;background: ${color};border-color:${color}" class="g-button g-button-blue"><span class="g-button-right"><em class="icon icon-download"></em><span class="text" style="width: 60px;">下载助手</span></span></div><div class="menu" style="width:auto;z-index:41;border-color:${color}"><div style="color:${color}" class="g-button-menu pl-button-mode" data-mode="api">API下载</div><div style="color:${color}" class="g-button-menu pl-button-mode" data-mode="aria">Aria下载</div><div style="color:${color}" class="g-button-menu pl-button-mode" data-mode="rpc">RPC下载</div><div style="color:${color}" class="g-button-menu pl-button-mode" data-mode="curl">cURL下载</div><div style="color:${color}" class="g-button-menu pl-button-mode" data-mode="bc">BC下载</div><li class="g-button-menu pl-button-mode listener-open-setting">助手设置</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</div></div>`);
+            let $button = $(`<div class="g-dropdown-button pointer pl-button"><div style="color:#fff;background: ${color};border-color:${color}" class="g-button g-button-blue"><span class="g-button-right"><em class="icon icon-download"></em><span class="text" style="min-width:60px;width:auto;white-space:nowrap;">${ui.t("下载助手")}</span></span></div><div class="menu" style="width:auto;z-index:41;border-color:${color}"><div style="color:${color}" class="g-button-menu pl-button-mode" data-mode="api">${ui.t("API下载")}</div><div style="color:${color}" class="g-button-menu pl-button-mode" data-mode="aria">${ui.t("Aria下载")}</div><div style="color:${color}" class="g-button-menu pl-button-mode" data-mode="rpc">${ui.t("RPC下载")}</div><div style="color:${color}" class="g-button-menu pl-button-mode" data-mode="curl">${ui.t("cURL下载")}</div><div style="color:${color}" class="g-button-menu pl-button-mode" data-mode="bc">${ui.t("BC下载")}</div><li class="g-button-menu pl-button-mode listener-open-setting">${ui.t("助手设置")}</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</div></div>`);
             if (pt === 'home') $toolWrap = $(pan.btn.home);
             if (pt === 'main') {
                 $toolWrap = $(pan.btn.main);
-                $button = $(`<div class="pl-button" style="position: relative; display: inline-block; margin-right: 8px;"><button class="u-button u-button--primary u-button--small is-round is-has-icon" style="background: ${color};border-color: ${color};font-size: 14px; padding: 8px 16px; border: none;"><i class="u-icon u-icon-download"></i><span>下载助手</span></button><ul class="dropdown-list nd-common-float-menu pl-dropdown-menu"><li class="sub cursor-p pl-button-mode" data-mode="api">API下载</li><li class="sub cursor-p pl-button-mode" data-mode="aria">Aria下载</li><li class="sub cursor-p pl-button-mode" data-mode="rpc">RPC下载</li><li class="sub cursor-p pl-button-mode" data-mode="curl">cURL下载</li><li class="sub cursor-p pl-button-mode" data-mode="bc" >BC下载</li><li class="sub cursor-p pl-button-mode listener-open-setting">助手设置</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.newX : ''}</ul></div>`);
+                $button = $(`<div class="pl-button" style="position: relative; display: inline-block; margin-right: 8px;"><button class="u-button u-button--primary u-button--small is-round is-has-icon" style="background: ${color};border-color: ${color};font-size: 14px; padding: 8px 16px; border: none;"><i class="u-icon u-icon-download"></i><span>${ui.t("下载助手")}</span></button><ul class="dropdown-list nd-common-float-menu pl-dropdown-menu"><li class="sub cursor-p pl-button-mode" data-mode="api">${ui.t("API下载")}</li><li class="sub cursor-p pl-button-mode" data-mode="aria">${ui.t("Aria下载")}</li><li class="sub cursor-p pl-button-mode" data-mode="rpc">${ui.t("RPC下载")}</li><li class="sub cursor-p pl-button-mode" data-mode="curl">${ui.t("cURL下载")}</li><li class="sub cursor-p pl-button-mode" data-mode="bc" >${ui.t("BC下载")}</li><li class="sub cursor-p pl-button-mode listener-open-setting">${ui.t("助手设置")}</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.newX : ''}</ul></div>`);
             }
             if (pt === 'share') $toolWrap = $(pan.btn.share);
             $toolWrap.prepend($button);
@@ -1036,11 +1186,11 @@
         addInitButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="g-dropdown-button pointer pl-button-init" style="opacity:.5"><div style="color:#fff;background: ${color};border-color:${color}" class="g-button g-button-blue"><span class="g-button-right"><em class="icon icon-download"></em><span class="text" style="width: 60px;">下载助手</span></span></div></div>`);
+            let $button = $(`<div class="g-dropdown-button pointer pl-button-init" style="opacity:.5"><div style="color:#fff;background: ${color};border-color:${color}" class="g-button g-button-blue"><span class="g-button-right"><em class="icon icon-download"></em><span class="text" style="min-width:60px;width:auto;white-space:nowrap;">${ui.t("下载助手")}</span></span></div></div>`);
             if (pt === 'home') $toolWrap = $(pan.btn.home);
             if (pt === 'main') {
                 $toolWrap = $(pan.btn.main);
-                $button = $(`<div class="pl-button-init" style="opacity:.5; display: inline-block; margin-right: 8px;"><button class="u-button u-button--primary u-button--small is-round is-has-icon" style="background: ${color};border-color: ${color};font-size: 14px; padding: 8px 16px; border: none;"><i class="u-icon u-icon-download"></i><span>下载助手</span></button></div>`);
+                $button = $(`<div class="pl-button-init" style="opacity:.5; display: inline-block; margin-right: 8px;"><button class="u-button u-button--primary u-button--small is-round is-has-icon" style="background: ${color};border-color: ${color};font-size: 14px; padding: 8px 16px; border: none;"><i class="u-icon u-icon-download"></i><span>${ui.t("下载助手")}</span></button></div>`);
             }
             if (pt === 'share') $toolWrap = $(pan.btn.share);
             $toolWrap.prepend($button);
@@ -1134,9 +1284,9 @@
                 let dialog = await Swal.fire({
                     toast: true,
                     icon: 'info',
-                    title: `提示：请将文件<span class="tag-danger">[保存到网盘]</span>👉前往<span class="tag-danger">[我的网盘]</span>中下载！`,
+                    title: ui.language() === 'en' ? ui.t('提示：请先[转存]文件，👉前往[我的网盘]中下载！') : `提示：请将文件<span class="tag-danger">${ui.t("[保存到网盘]")}</span>${ui.t("👉前往")}<span class="tag-danger">${ui.t("[我的网盘]")}</span>中下载！`,
                     showConfirmButton: true,
-                    confirmButtonText: '点击保存',
+                    confirmButtonText: ui.t("点击保存"),
                     position: 'top',
                 });
                 if (dialog.isConfirmed) {
@@ -1177,7 +1327,7 @@
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
                                 <a class="pl-item-link pl-a listener-link-api" href="${dlink}" data-filename="${filename}" data-link="${dlink}" data-index="${i}">${dlink}</a>
-                                <div class="pl-item-tip" style="display: none"><span>若没有弹出IDM下载框，找到IDM <b>选项</b> -> <b>文件类型</b> -> <b>第一个框</b> 中添加后缀 <span class="pl-ext">${ext}</span>，<a href="${pan.idm}" target="_blank" class="pl-a">详见此处</a></span> <span class="pl-back listener-back">返回</span></div>
+                                <div class="pl-item-tip" style="display: none"><span>${ui.t("若没有弹出IDM下载框，找到IDM ")}<b>${ui.t("选项")}</b> -> <b>${ui.t("文件类型")}</b> -> <b>${ui.t("第一个框")}</b>${ui.t(" 中添加后缀 ")}<span class="pl-ext">${ext}</span>，<a href="${pan.idm}" target="_blank" class="pl-a">${ui.t("详见此处")}</a></span> <span class="pl-back listener-back">${ui.t("返回")}</span></div>
                                 <div class="pl-item-progress" style="display: none">
                                     <div class="pl-progress">
                                         <div class="pl-progress-outer"></div>
@@ -1185,9 +1335,9 @@
                                           <div class="pl-progress-inner-text">0%</div>
                                         </div>
                                     </div>
-                                    <span class="pl-progress-stop listener-stop">取消下载</span>
-                                    <span class="pl-progress-tip">未发现IDM，使用自带浏览器下载</span>
-                                    <span class="pl-progress-how listener-how">如何唤起IDM？</span>
+                                    <span class="pl-progress-stop listener-stop">${ui.t("取消下载")}</span>
+                                    <span class="pl-progress-tip">${ui.t("未发现IDM，使用自带浏览器下载")}</span>
+                                    <span class="pl-progress-how listener-how">${ui.t("如何唤起IDM？")}</span>
                                 </div></div>`;
                 }
                 if (mode === 'aria') {
@@ -1200,13 +1350,13 @@
                         alinkAllText += alink + '\r\n';
                         content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link pl-a listener-link-aria" href="${alink}" title="点击复制aria2c链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link pl-a listener-link-aria" href="${alink}" title="${ui.t("点击复制aria2c链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                     }
                 }
                 if (mode === 'rpc') {
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}" data-bytes="${v.size}"><em class="icon icon-device"></em><span style="margin-left: 5px;">推送到 RPC 下载器</span></button></div>`;
+                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}" data-bytes="${v.size}"><em class="icon icon-device"></em><span style="margin-left: 5px;">${ui.t("推送到 RPC 下载器")}</span></button></div>`;
                 }
                 if (mode === 'curl') {
                     let alink = this.convertLinkToCurl(dlink, filename, pan.ua);
@@ -1218,7 +1368,7 @@
                         alinkAllText += alink + '\r\n';
                         content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link pl-a listener-link-aria" href="${alink}" title="点击复制curl链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link pl-a listener-link-aria" href="${alink}" title="${ui.t("点击复制curl链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                     }
                 }
                 if (mode === 'bc') {
@@ -1230,20 +1380,20 @@
                     } else {
                         content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link pl-a" href="${decodeURIComponent(alink)}" title="点击用比特彗星下载" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link pl-a" href="${decodeURIComponent(alink)}" title="${ui.t("点击用比特彗星下载")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                     }
 
                 }
             });
             content += '</div>';
             if (mode === 'aria')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">${ui.t("发送全部链接")}</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">${ui.t("设置 RPC 参数（当前为：{value}）", {value: rpc})}</button></div>`;
             }
             if (mode === 'curl')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">${ui.t("设置终端类型（当前为：{value}）", {value: ui.t(terminalType[base.getValue('setting_terminal_type')])})}</button></div>`;
             return content;
         },
 
@@ -1265,7 +1415,7 @@
                 const data = {id: Date.now(), jsonrpc: '2.0', method, params: [`token:${rpc.token}`, ...params]};
                 const res = await base.post(url, data, {"User-Agent": pan.ua}, '');
                 if (res && typeof res === 'object' && Object.prototype.hasOwnProperty.call(res, 'result')) return res.result;
-                throw new Error((res && res.error && res.error.message) || '未知错误');
+                throw new Error((res && res.error && res.error.message) || ui.t('未知错误'));
             };
             try {
                 const cancelled = () => button && (!button.isConnected || button.closest?.('.swal2-popup')?.dataset.rpcClosing === '1');
@@ -1274,10 +1424,10 @@
                     const methods = await call('system.listMethods', []);
                     if (Array.isArray(methods) && methods.includes('mdm.findResumable') && methods.includes('mdm.refreshUri')) {
                         const match = await call('mdm.findResumable', [filename, String(bytes)]);
-                        if (cancelled()) return {ok: false, cancelled: true, message: '已取消'};
+                        if (cancelled()) return {ok: false, cancelled: true, message: ui.t('已取消')};
                         if (match) {
                             const choice = await this.chooseRpcResume(button, match);
-                            if (choice === 'cancel' || cancelled()) return {ok: false, cancelled: true, message: '已取消'};
+                            if (choice === 'cancel' || cancelled()) return {ok: false, cancelled: true, message: ui.t('已取消')};
                             if (choice === 'resume') {
                                 await call('mdm.refreshUri', [match.gid, link, filename, String(bytes)]);
                                 return {ok: true, resumed: true};
@@ -1285,17 +1435,18 @@
                         }
                     }
                 }
-                if (cancelled()) return {ok: false, cancelled: true, message: '已取消'};
+                if (cancelled()) return {ok: false, cancelled: true, message: ui.t('已取消')};
                 await call('aria2.addUri', [[link], options]);
                 return {ok: true};
             } catch (e) {
-                return {ok: false, message: (e && (e.error || e.message)) || '网络错误'};
+                return {ok: false, message: (e && (e.error || e.message)) || ui.t('网络错误')};
             }
         },
 
         // Fork: one decision at a time, including Send all; closing the list cancels queued sends.
         queueRpcSend(button) {
             if (button._rpcPending) return button._rpcPending;
+            delete button.dataset.rpcSent;
             button.disabled = true;
             const cancelled = () => !button.isConnected || button.closest?.('.swal2-popup')?.dataset.rpcClosing === '1';
             const run = async () => {
@@ -1305,8 +1456,9 @@
                 target.prepend(base.createLoading());
                 const res = await this.sendLinkToRPC(button.dataset.filename, button.dataset.link, button.dataset.bytes, button);
                 if (cancelled()) return;
+                if (res.ok) button.dataset.rpcSent = '1';
                 target.toggleClass('pl-btn-danger', !res.ok).text(res.ok
-                    ? (res.resumed ? '已更新下载地址，继续下载！' : '发送成功，快去看看吧！')
+                    ? ui.t(res.resumed ? '已更新下载地址，继续下载！' : '发送成功，快去看看吧！')
                     : this.rpcFailText(res));
             };
             const pending = (this._rpcQueue || Promise.resolve()).then(run, run).finally(() => {
@@ -1327,9 +1479,9 @@
                 const cancelled = () => !button.isConnected || parent.dataset.rpcClosing === '1';
                 const overlay = document.createElement('div');
                 overlay.className = 'pl-rpc-resume-choice';
-                overlay.style.cssText = 'position:absolute;inset:0;z-index:2;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:20px';
-                overlay.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Resume or start a new download" style="position:relative;box-sizing:border-box;background:white;color:#333;border-radius:8px;padding:24px 24px 42px;width:100%;max-width:520px;overflow:hidden;overflow-wrap:anywhere;text-align:left"><button type="button" data-choice="cancel" aria-label="Close download window" style="position:absolute;top:4px;right:8px;background:none;border:0;font-size:24px;cursor:pointer">×</button><h3 style="margin:0 0 12px">Unfinished download found</h3><p class="pl-resume-details" style="white-space:pre-line;line-height:1.5"></p><p>Same filename and size. Resume updates the address and keeps your downloaded data.</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px"><button class="pl-btn-primary" data-choice="resume" style="box-sizing:border-box;width:100%;min-width:0;height:40px;padding:0 16px;font-size:14px">Resume</button><button class="pl-btn-primary pl-btn-warning" data-choice="new" style="box-sizing:border-box;width:100%;min-width:0;height:40px;padding:0 16px;font-size:14px">Start new</button></div><span style="position:absolute;bottom:11px;left:24px;font-size:12px;line-height:1;color:#6b7280">Auto-resume</span><span class="pl-resume-countdown" style="position:absolute;bottom:11px;right:24px;font-size:12px;line-height:1;color:#6b7280;font-variant-numeric:tabular-nums"></span><div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:#e5e7eb"><div class="pl-resume-timer-bar" role="progressbar" aria-label="Time until automatic resume" aria-valuemin="0" aria-valuemax="60" style="height:100%;width:100%;transition:width .1s linear,background-color .1s linear"></div></div></div>';
-                overlay.querySelector('.pl-resume-details').textContent = `${match.name}\nDownloaded ${base.sizeFormat(Number(match.completedLength))} of ${base.sizeFormat(Number(match.size))}\n${match.path}`;
+                overlay.style.cssText = 'position:absolute;inset:0;z-index:2;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding:20px';
+                overlay.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${ui.t("继续下载或新建任务")}" style="position:relative;box-sizing:border-box;background:white;color:#333;border-radius:8px;padding:24px 24px 42px;width:100%;max-width:520px;overflow:hidden;overflow-wrap:anywhere;text-align:left"><button type="button" data-choice="cancel" aria-label="${ui.t("关闭下载窗口")}" style="position:absolute;top:4px;right:8px;background:none;border:0;font-size:24px;cursor:pointer">×</button><h3 style="margin:0 0 12px">${ui.t("发现未完成的下载")}</h3><p class="pl-resume-details" style="white-space:pre-line;line-height:1.5"></p><p>${ui.t("文件名和大小相同。继续下载会更新地址并保留已有进度。")}</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px"><button class="pl-btn-primary" data-choice="resume" style="box-sizing:border-box;width:100%;min-width:0;height:40px;padding:0 16px;font-size:14px">${ui.t("继续下载")}</button><button class="pl-btn-primary pl-btn-warning" data-choice="new" style="box-sizing:border-box;width:100%;min-width:0;height:40px;padding:0 16px;font-size:14px">${ui.t("新建下载")}</button></div><span style="position:absolute;bottom:11px;left:24px;font-size:12px;line-height:1;color:#6b7280">${ui.t("自动继续")}</span><span class="pl-resume-countdown" style="position:absolute;bottom:11px;right:24px;font-size:12px;line-height:1;color:#6b7280;font-variant-numeric:tabular-nums"></span><div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:#e5e7eb"><div class="pl-resume-timer-bar" role="progressbar" aria-label="${ui.t("距离自动继续的剩余时间")}" aria-valuemin="0" aria-valuemax="60" style="height:100%;width:100%;transition:width .1s linear,background-color .1s linear"></div></div></div>`;
+                overlay.querySelector('.pl-resume-details').textContent = `${match.name}\n${ui.t('已下载 {done} / {total}', {done: base.sizeFormat(Number(match.completedLength)), total: base.sizeFormat(Number(match.size))})}\n${match.path}`;
                 const resume = overlay.querySelector('[data-choice="resume"]');
                 const fresh = overlay.querySelector('[data-choice="new"]');
                 const countdown = overlay.querySelector('.pl-resume-countdown');
@@ -1348,7 +1500,7 @@
                     if (cancelled()) return finish('cancel');
                     const remaining = Math.max(0, Math.min(60000, deadline - Date.now()));
                     const ratio = remaining / 60000;
-                    countdown.textContent = `${Math.ceil(remaining / 1000)}s`;
+                    countdown.textContent = ui.t('{seconds}秒', {seconds: Math.ceil(remaining / 1000)});
                     bar.style.width = `${ratio * 100}%`;
                     bar.style.backgroundColor = `hsl(${210 + 150 * (1 - ratio)}, 85%, 50%)`;
                     bar.setAttribute('aria-valuenow', String(Math.ceil(remaining / 1000)));
@@ -1376,7 +1528,7 @@
 
         // Fork: the text of an RPC下载 button whose send failed.
         rpcFailText(res) {
-            return `发送失败：${res.message}`;
+            return ui.t('发送失败：{message}', {message: res.message});
         },
 
         getSelectedList() {
@@ -1421,12 +1573,13 @@
         },
 
         showMainDialog(title, html, footer) {
+            const dialogMode = mode;
             Swal.fire({
-                title,
+                title: ui.dialogTitle(dialogMode, title),
                 html,
-                footer,
-                // Fork: a click outside closes the "API下载" dialog once all its files were handed to IDM.
-                allowOutsideClick: () => this.allLinksHandedOff(),
+                footer: ui.dialogFooter(dialogMode, footer),
+                // Fork: outside clicks close completed API hand-offs or successfully sent RPC rows.
+                allowOutsideClick: () => dialogMode === 'rpc' ? ui.canCloseRpc(Swal.getPopup()) : this.allLinksHandedOff(),
                 showCloseButton: true,
                 showConfirmButton: false,
                 position: 'top',
@@ -1496,7 +1649,9 @@
 
         addPageListener() {
             doc.on('click', '.pl-button-mode', (e) => {
-                mode = e.target.dataset.mode;
+                const selectedMode = e.currentTarget.dataset.mode;
+                if (!selectedMode) return; // Assistant settings is not a download mode.
+                mode = selectedMode;
                 Swal.showLoading();
                 this.getPCSLink();
             });
@@ -1515,28 +1670,33 @@
             });
             doc.on('click', '.listener-link-api-btn', async (e) => {
                 base.setClipboard(e.target.dataset.filename);
-                $(e.target).text('复制成功').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("复制成功")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-link-aria, .listener-copy-all', (e) => {
                 e.preventDefault();
                 base.setClipboard(decodeURIComponent(e.target.dataset.link));
-                $(e.target).text('复制成功，快去粘贴吧！').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("复制成功，快去粘贴吧！")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-link-rpc', async (e) => {
+                if (e.currentTarget.dataset.rpcPending === '1') return;
                 let target = $(e.currentTarget);
                 target.find('.icon').remove();
                 target.find('.pl-loading').remove();
                 target.prepend(base.createLoading());
+                delete e.currentTarget.dataset.rpcSent;
+                e.currentTarget.dataset.rpcPending = '1';
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
+                delete e.currentTarget.dataset.rpcPending;
                 if (res === 'success') {
-                    target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
+                    e.currentTarget.dataset.rpcSent = '1';
+                    target.removeClass('pl-btn-danger').html(ui.t("发送成功，快去看看吧！")).animate({opacity: '0.5'}, "slow");
                 } else {
-                    target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
+                    target.addClass('pl-btn-danger').text(ui.t("发送失败，请检查您的RPC配置信息！")).animate({opacity: '0.5'}, "slow");
                 }
             });
             doc.on('click', '.listener-send-rpc', (e) => {
                 $('.listener-link-rpc').click();
-                $(e.target).text('发送完成，发送结果见上方按钮！').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("发送完成，发送结果见上方按钮！")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
@@ -1566,7 +1726,7 @@
         addButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="ali-button pl-button"><svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M853.333 938.667H170.667a85.333 85.333 0 0 1-85.334-85.334v-384A85.333 85.333 0 0 1 170.667 384H288a32 32 0 0 1 0 64H170.667a21.333 21.333 0 0 0-21.334 21.333v384a21.333 21.333 0 0 0 21.334 21.334h682.666a21.333 21.333 0 0 0 21.334-21.334v-384A21.333 21.333 0 0 0 853.333 448H736a32 32 0 0 1 0-64h117.333a85.333 85.333 0 0 1 85.334 85.333v384a85.333 85.333 0 0 1-85.334 85.334z" fill="#fff"/><path d="M715.03 543.552a32.81 32.81 0 0 0-46.251 0L554.005 657.813v-540.48a32 32 0 0 0-64 0v539.734L375.893 543.488a32.79 32.79 0 0 0-46.229 0 32.427 32.427 0 0 0 0 46.037l169.557 168.811a32.81 32.81 0 0 0 46.251 0l169.557-168.81a32.47 32.47 0 0 0 0-45.974z" fill="#FF9C00"/></svg><span>下载助手</span><ul class="pl-dropdown-menu"><li class="pl-dropdown-menu-item pl-button-mode" data-mode="api">API下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="aria" >Aria下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="rpc">RPC下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="curl">cURL下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="bc" >BC下载</li><li class="pl-dropdown-menu-item pl-button-mode listener-open-setting">助手设置</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</ul></div>`);
+            let $button = $(`<div class="ali-button pl-button"><svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M853.333 938.667H170.667a85.333 85.333 0 0 1-85.334-85.334v-384A85.333 85.333 0 0 1 170.667 384H288a32 32 0 0 1 0 64H170.667a21.333 21.333 0 0 0-21.334 21.333v384a21.333 21.333 0 0 0 21.334 21.334h682.666a21.333 21.333 0 0 0 21.334-21.334v-384A21.333 21.333 0 0 0 853.333 448H736a32 32 0 0 1 0-64h117.333a85.333 85.333 0 0 1 85.334 85.333v384a85.333 85.333 0 0 1-85.334 85.334z" fill="#fff"/><path d="M715.03 543.552a32.81 32.81 0 0 0-46.251 0L554.005 657.813v-540.48a32 32 0 0 0-64 0v539.734L375.893 543.488a32.79 32.79 0 0 0-46.229 0 32.427 32.427 0 0 0 0 46.037l169.557 168.811a32.81 32.81 0 0 0 46.251 0l169.557-168.81a32.47 32.47 0 0 0 0-45.974z" fill="#FF9C00"/></svg><span>${ui.t("下载助手")}</span><ul class="pl-dropdown-menu"><li class="pl-dropdown-menu-item pl-button-mode" data-mode="api">${ui.t("API下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="aria" >${ui.t("Aria下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="rpc">${ui.t("RPC下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="curl">${ui.t("cURL下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="bc" >${ui.t("BC下载")}</li><li class="pl-dropdown-menu-item pl-button-mode listener-open-setting">${ui.t("助手设置")}</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</ul></div>`);
             if (pt === 'home') {
                 base.listenElement(pan.btn.home, () => {
                     $toolWrap = $(pan.btn.home);
@@ -1587,7 +1747,7 @@
         addInitButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="ali-button pl-button-init"><svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M853.333 938.667H170.667a85.333 85.333 0 0 1-85.334-85.334v-384A85.333 85.333 0 0 1 170.667 384H288a32 32 0 0 1 0 64H170.667a21.333 21.333 0 0 0-21.334 21.333v384a21.333 21.333 0 0 0 21.334 21.334h682.666a21.333 21.333 0 0 0 21.334-21.334v-384A21.333 21.333 0 0 0 853.333 448H736a32 32 0 0 1 0-64h117.333a85.333 85.333 0 0 1 85.334 85.333v384a85.333 85.333 0 0 1-85.334 85.334z" fill="#fff"/><path d="M715.03 543.552a32.81 32.81 0 0 0-46.251 0L554.005 657.813v-540.48a32 32 0 0 0-64 0v539.734L375.893 543.488a32.79 32.79 0 0 0-46.229 0 32.427 32.427 0 0 0 0 46.037l169.557 168.811a32.81 32.81 0 0 0 46.251 0l169.557-168.81a32.47 32.47 0 0 0 0-45.974z" fill="#FF9C00"/></svg><span>下载助手</span></div>`);
+            let $button = $(`<div class="ali-button pl-button-init"><svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M853.333 938.667H170.667a85.333 85.333 0 0 1-85.334-85.334v-384A85.333 85.333 0 0 1 170.667 384H288a32 32 0 0 1 0 64H170.667a21.333 21.333 0 0 0-21.334 21.333v384a21.333 21.333 0 0 0 21.334 21.334h682.666a21.333 21.333 0 0 0 21.334-21.334v-384A21.333 21.333 0 0 0 853.333 448H736a32 32 0 0 1 0-64h117.333a85.333 85.333 0 0 1 85.334 85.333v384a85.333 85.333 0 0 1-85.334 85.334z" fill="#fff"/><path d="M715.03 543.552a32.81 32.81 0 0 0-46.251 0L554.005 657.813v-540.48a32 32 0 0 0-64 0v539.734L375.893 543.488a32.79 32.79 0 0 0-46.229 0 32.427 32.427 0 0 0 0 46.037l169.557 168.811a32.81 32.81 0 0 0 46.251 0l169.557-168.81a32.47 32.47 0 0 0 0-45.974z" fill="#FF9C00"/></svg><span>${ui.t("下载助手")}</span></div>`);
             if (pt === 'home') {
                 base.listenElement(pan.btn.home, () => {
                     $toolWrap = $(pan.btn.home);
@@ -1608,9 +1768,9 @@
             let reactDomGrid = document.querySelector(pan.dom.grid);
             if (reactDomGrid) {
                 let res = await Swal.fire({
-                    title: '提示',
-                    html: '<div style="display: flex;align-items: center;justify-content: center;">请先切换到 <b>列表视图</b>（<svg class="icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M132 928c-32.8 0-59.2-26.4-59.2-59.2s26.4-59.2 59.2-59.2h760c32.8 0 59.2 26.4 59.2 59.2S924.8 928 892 928H132zm0-356.8c-32.8 0-59.2-26.4-59.2-59.2s26.4-59.2 59.2-59.2h760c32.8 0 59.2 26.4 59.2 59.2s-26.4 59.2-59.2 59.2H132zm0-356c-32.8 0-59.2-26.4-59.2-59.2S99.2 96.8 132 96.8h760c32.8 0 59.2 26.4 59.2 59.2s-26.4 59.2-59.2 59.2H132z"/></svg>）后获取！</div>',
-                    confirmButtonText: '点击切换'
+                    title: ui.t("提示"),
+                    html: `<div style="display: flex;align-items: center;justify-content: center;">${ui.t("请先切换到 ")}<b>${ui.t("列表视图")}</b>（<svg class="icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M132 928c-32.8 0-59.2-26.4-59.2-59.2s26.4-59.2 59.2-59.2h760c32.8 0 59.2 26.4 59.2 59.2S924.8 928 892 928H132zm0-356.8c-32.8 0-59.2-26.4-59.2-59.2s26.4-59.2 59.2-59.2h760c32.8 0 59.2 26.4 59.2 59.2s-26.4 59.2-59.2 59.2H132zm0-356c-32.8 0-59.2-26.4-59.2-59.2S99.2 96.8 132 96.8h760c32.8 0 59.2 26.4 59.2 59.2s-26.4 59.2-59.2 59.2H132z"/></svg>${ui.t("）后获取！")}</div>`,
+                    confirmButtonText: ui.t("点击切换")
                 });
                 if (res) {
                     document.querySelector(pan.dom.switch).click();
@@ -1684,7 +1844,7 @@
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
                                 <a class="pl-item-link listener-link-api" data-did="${did}" data-fid="${fid}" data-filename="${filename}" data-link="${dlink}" data-index="${i}">${dlink}</a>
-                                <div class="pl-item-btn listener-link-api-btn" data-filename="${filename}">复制文件名</div>
+                                <div class="pl-item-btn listener-link-api-btn" data-filename="${filename}">${ui.t("复制文件名")}</div>
                                 </div>`;
                 }
                 if (mode === 'aria') {
@@ -1692,36 +1852,36 @@
                     alinkAllText += alink + '\r\n';
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link listener-link-aria" href="${alink}" title="点击复制aria2c链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link listener-link-aria" href="${alink}" title="${ui.t("点击复制aria2c链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
                 if (mode === 'rpc') {
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">推送到 RPC 下载器</span></button></div>`;
+                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">${ui.t("推送到 RPC 下载器")}</span></button></div>`;
                 }
                 if (mode === 'curl') {
                     let alink = this.convertLinkToCurl(dlink, filename, navigator.userAgent);
                     alinkAllText += alink + '\r\n';
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link listener-link-aria" href="${alink}" title="点击复制curl链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link listener-link-aria" href="${alink}" title="${ui.t("点击复制curl链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
                 if (mode === 'bc') {
                     let alink = this.convertLinkToBC(dlink, filename, navigator.userAgent);
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link" href="${decodeURIComponent(alink)}" title="点击用比特彗星下载" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link" href="${decodeURIComponent(alink)}" title="${ui.t("点击用比特彗星下载")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
             });
             content += '</div>';
             if (mode === 'aria')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">${ui.t("发送全部链接")}</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">${ui.t("设置 RPC 参数（当前为：{value}）", {value: rpc})}</button></div>`;
             }
             if (mode === 'curl')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">${ui.t("设置终端类型（当前为：{value}）", {value: ui.t(terminalType[base.getValue('setting_terminal_type')])})}</button></div>`;
             return content;
         },
 
@@ -1790,11 +1950,12 @@
         },
 
         showMainDialog(title, html, footer) {
+            const dialogMode = mode;
             Swal.fire({
-                title,
+                title: ui.dialogTitle(dialogMode, title),
                 html,
-                footer,
-                allowOutsideClick: false,
+                footer: ui.dialogFooter(dialogMode, footer),
+                allowOutsideClick: () => dialogMode === 'rpc' && ui.canCloseRpc(Swal.getPopup()),
                 showCloseButton: true,
                 showConfirmButton: false,
                 position: 'top',
@@ -1839,7 +2000,9 @@
 
         addPageListener() {
             doc.on('click', '.pl-button-mode', (e) => {
-                mode = e.target.dataset.mode;
+                const selectedMode = e.currentTarget.dataset.mode;
+                if (!selectedMode) return; // Assistant settings is not a download mode.
+                mode = selectedMode;
                 Swal.showLoading();
                 this.getPCSLink();
             });
@@ -1850,23 +2013,28 @@
             doc.on('click', '.listener-link-aria, .listener-copy-all', (e) => {
                 e.preventDefault();
                 base.setClipboard(decodeURIComponent(e.target.dataset.link));
-                $(e.target).text('复制成功，快去粘贴吧！').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("复制成功，快去粘贴吧！")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-link-rpc', async (e) => {
+                if (e.currentTarget.dataset.rpcPending === '1') return;
                 let target = $(e.currentTarget);
                 target.find('.icon').remove();
                 target.find('.pl-loading').remove();
                 target.prepend(base.createLoading());
+                delete e.currentTarget.dataset.rpcSent;
+                e.currentTarget.dataset.rpcPending = '1';
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
+                delete e.currentTarget.dataset.rpcPending;
                 if (res === 'success') {
-                    target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
+                    e.currentTarget.dataset.rpcSent = '1';
+                    target.removeClass('pl-btn-danger').html(ui.t("发送成功，快去看看吧！")).animate({opacity: '0.5'}, "slow");
                 } else {
-                    target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
+                    target.addClass('pl-btn-danger').text(ui.t("发送失败，请检查您的RPC配置信息！")).animate({opacity: '0.5'}, "slow");
                 }
             });
             doc.on('click', '.listener-send-rpc', (e) => {
                 $('.listener-link-rpc').click();
-                $(e.target).text('发送完成，发送结果见上方按钮！').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("发送完成，发送结果见上方按钮！")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
@@ -1876,7 +2044,7 @@
         addButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="tianyi-button pl-button">下载助手<ul class="pl-dropdown-menu" style="top: 26px;"><li class="pl-dropdown-menu-item pl-button-mode" data-mode="api">API下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="aria" >Aria下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="rpc">RPC下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="curl">cURL下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="bc" >BC下载</li><li class="pl-dropdown-menu-item pl-button-mode listener-open-setting">助手设置</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</ul></div>`);
+            let $button = $(`<div class="tianyi-button pl-button">${ui.t("下载助手")}<ul class="pl-dropdown-menu" style="top: 26px;"><li class="pl-dropdown-menu-item pl-button-mode" data-mode="api">${ui.t("API下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="aria" >${ui.t("Aria下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="rpc">${ui.t("RPC下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="curl">${ui.t("cURL下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="bc" >${ui.t("BC下载")}</li><li class="pl-dropdown-menu-item pl-button-mode listener-open-setting">${ui.t("助手设置")}</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</ul></div>`);
             if (pt === 'home') {
                 base.listenElement(pan.btn.home, () => {
                     $toolWrap = $(pan.btn.home);
@@ -1896,7 +2064,7 @@
         addInitButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="tianyi-button pl-button-init">下载助手</div>`);
+            let $button = $(`<div class="tianyi-button pl-button-init">${ui.t("下载助手")}</div>`);
             if (pt === 'home') {
                 base.listenElement(pan.btn.home, () => {
                     $toolWrap = $(pan.btn.home);
@@ -1950,23 +2118,23 @@
                 } else if (res.errorCode === 'InvalidSessionKey') {
                     return {
                         index,
-                        downloadUrl: '提示：请先登录网盘！'
+                        downloadUrl: ui.t('提示：请先登录网盘！')
                     };
                 } else if (res.res_code === 'ShareNotFoundFlatDir') {
                     return {
                         index,
-                        downloadUrl: '提示：请先[转存]文件，👉前往[我的网盘]中下载！'
+                        downloadUrl: ui.t('提示：请先[转存]文件，👉前往[我的网盘]中下载！')
                     };
                 } else {
                     return {
                         index,
-                        downloadUrl: '获取下载地址失败，请刷新重试！'
+                        downloadUrl: ui.t('获取下载地址失败，请刷新重试！')
                     };
                 }
             } catch (e) {
                 return {
                     index,
-                    downloadUrl: '获取下载地址失败，请刷新重试！'
+                    downloadUrl: ui.t('获取下载地址失败，请刷新重试！')
                 };
             }
         },
@@ -2016,36 +2184,36 @@
                     alinkAllText += alink + '\r\n';
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link listener-link-aria" href="${alink}" title="点击复制aria2c链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link listener-link-aria" href="${alink}" title="${ui.t("点击复制aria2c链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
                 if (mode === 'rpc') {
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">推送到 RPC 下载器</span></button></div>`;
+                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">${ui.t("推送到 RPC 下载器")}</span></button></div>`;
                 }
                 if (mode === 'curl') {
                     let alink = this.convertLinkToCurl(dlink, filename, navigator.userAgent);
                     alinkAllText += alink + '\r\n';
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link listener-link-aria" href="${alink}" title="点击复制curl链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link listener-link-aria" href="${alink}" title="${ui.t("点击复制curl链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
                 if (mode === 'bc') {
                     let alink = this.convertLinkToBC(dlink, filename, navigator.userAgent);
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link" href="${decodeURIComponent(alink)}" title="点击用比特彗星下载" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link" href="${decodeURIComponent(alink)}" title="${ui.t("点击用比特彗星下载")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
             });
             content += '</div>';
             if (mode === 'aria')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">${ui.t("发送全部链接")}</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">${ui.t("设置 RPC 参数（当前为：{value}）", {value: rpc})}</button></div>`;
             }
             if (mode === 'curl')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">${ui.t("设置终端类型（当前为：{value}）", {value: ui.t(terminalType[base.getValue('setting_terminal_type')])})}</button></div>`;
             return content;
         },
 
@@ -2101,11 +2269,12 @@
         },
 
         showMainDialog(title, html, footer) {
+            const dialogMode = mode;
             Swal.fire({
-                title,
+                title: ui.dialogTitle(dialogMode, title),
                 html,
-                footer,
-                allowOutsideClick: false,
+                footer: ui.dialogFooter(dialogMode, footer),
+                allowOutsideClick: () => dialogMode === 'rpc' && ui.canCloseRpc(Swal.getPopup()),
                 showCloseButton: true,
                 showConfirmButton: false,
                 position: 'top',
@@ -2151,7 +2320,9 @@
 
         addPageListener() {
             doc.on('click', '.pl-button-mode', (e) => {
-                mode = e.target.dataset.mode;
+                const selectedMode = e.currentTarget.dataset.mode;
+                if (!selectedMode) return; // Assistant settings is not a download mode.
+                mode = selectedMode;
                 Swal.showLoading();
                 this.getPCSLink();
             });
@@ -2161,33 +2332,38 @@
             });
             doc.on('click', '.listener-link-api-btn', async (e) => {
                 base.setClipboard(e.target.dataset.filename);
-                $(e.target).text('复制成功').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("复制成功")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-link-bc-btn', async (e) => {
                 let mirror = base.getMirrorList(e.target.dataset.dlink, pan.mirror);
                 base.setClipboard(mirror);
-                $(e.target).text('复制成功').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("复制成功")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-link-aria, .listener-copy-all', (e) => {
                 e.preventDefault();
                 base.setClipboard(decodeURIComponent(e.target.dataset.link));
-                $(e.target).text('复制成功，快去粘贴吧！').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("复制成功，快去粘贴吧！")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-link-rpc', async (e) => {
+                if (e.currentTarget.dataset.rpcPending === '1') return;
                 let target = $(e.currentTarget);
                 target.find('.icon').remove();
                 target.find('.pl-loading').remove();
                 target.prepend(base.createLoading());
+                delete e.currentTarget.dataset.rpcSent;
+                e.currentTarget.dataset.rpcPending = '1';
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
+                delete e.currentTarget.dataset.rpcPending;
                 if (res === 'success') {
-                    target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
+                    e.currentTarget.dataset.rpcSent = '1';
+                    target.removeClass('pl-btn-danger').html(ui.t("发送成功，快去看看吧！")).animate({opacity: '0.5'}, "slow");
                 } else {
-                    target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
+                    target.addClass('pl-btn-danger').text(ui.t("发送失败，请检查您的RPC配置信息！")).animate({opacity: '0.5'}, "slow");
                 }
             });
             doc.on('click', '.listener-send-rpc', (e) => {
                 $('.listener-link-rpc').click();
-                $(e.target).text('发送完成，发送结果见上方按钮！').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("发送完成，发送结果见上方按钮！")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
@@ -2197,7 +2373,7 @@
         addButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="xunlei-button pl-button"><i class="xlpfont xlp-download"></i><span style="font-size: 13px;margin-left: 6px;">下载助手</span><ul class="pl-dropdown-menu" style="top: 34px;"><li class="pl-dropdown-menu-item pl-button-mode" data-mode="api">API下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="aria" >Aria下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="rpc">RPC下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="curl">cURL下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="bc" >BC下载</li><li class="pl-dropdown-menu-item pl-button-mode listener-open-setting">助手设置</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</ul></div>`);
+            let $button = $(`<div class="xunlei-button pl-button"><i class="xlpfont xlp-download"></i><span style="font-size: 13px;margin-left: 6px;">${ui.t("下载助手")}</span><ul class="pl-dropdown-menu" style="top: 34px;"><li class="pl-dropdown-menu-item pl-button-mode" data-mode="api">${ui.t("API下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="aria" >${ui.t("Aria下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="rpc">${ui.t("RPC下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="curl">${ui.t("cURL下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="bc" >${ui.t("BC下载")}</li><li class="pl-dropdown-menu-item pl-button-mode listener-open-setting">${ui.t("助手设置")}</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</ul></div>`);
             if (pt === 'home') {
                 base.listenElement(pan.btn.home, () => {
                     $toolWrap = $(pan.btn.home);
@@ -2218,7 +2394,7 @@
         addInitButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="xunlei-button pl-button-init"><i class="xlpfont xlp-download"></i><span style="font-size: 13px;margin-left: 6px;">下载助手</span></div>`);
+            let $button = $(`<div class="xunlei-button pl-button-init"><i class="xlpfont xlp-download"></i><span style="font-size: 13px;margin-left: 6px;">${ui.t("下载助手")}</span></div>`);
             if (pt === 'home') {
                 base.listenElement(pan.btn.home, () => {
                     $toolWrap = $(pan.btn.home);
@@ -2275,7 +2451,7 @@
                 } else {
                     return {
                         index,
-                        downloadUrl: '获取下载地址失败，请刷新重试！'
+                        downloadUrl: ui.t('获取下载地址失败，请刷新重试！')
                     };
                 }
             } catch (e) {
@@ -2305,9 +2481,9 @@
                 let dialog = await Swal.fire({
                     toast: true,
                     icon: 'info',
-                    title: `提示：请将文件<span class="tag-danger">[保存到网盘]</span>👉前往<span class="tag-danger">[我的网盘]</span>中下载！`,
+                    title: ui.language() === 'en' ? ui.t('提示：请先[转存]文件，👉前往[我的网盘]中下载！') : `提示：请将文件<span class="tag-danger">${ui.t("[保存到网盘]")}</span>${ui.t("👉前往")}<span class="tag-danger">${ui.t("[我的网盘]")}</span>中下载！`,
                     showConfirmButton: true,
-                    confirmButtonText: '点击保存',
+                    confirmButtonText: ui.t("点击保存"),
                     position: 'top',
                 });
                 if (dialog.isConfirmed) {
@@ -2332,7 +2508,7 @@
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
                                 <a class="pl-item-link listener-link-api" data-filename="${filename}" data-link="${dlink}" data-index="${i}">${dlink}</a>
-                                <div class="pl-item-btn listener-link-api-btn" data-filename="${filename}">复制文件名</div>
+                                <div class="pl-item-btn listener-link-api-btn" data-filename="${filename}">${ui.t("复制文件名")}</div>
                                 </div>`;
                 }
                 if (mode === 'aria') {
@@ -2340,38 +2516,38 @@
                     alinkAllText += alink + '\r\n';
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link listener-link-aria" href="${alink}" title="点击复制aria2c链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link listener-link-aria" href="${alink}" title="${ui.t("点击复制aria2c链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
                 if (mode === 'rpc') {
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">推送到 RPC 下载器</span></button></div>`;
+                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">${ui.t("推送到 RPC 下载器")}</span></button></div>`;
                 }
                 if (mode === 'curl') {
                     let alink = this.convertLinkToCurl(dlink, filename, navigator.userAgent);
                     alinkAllText += alink + '\r\n';
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link listener-link-aria" href="${alink}" title="点击复制curl链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link listener-link-aria" href="${alink}" title="${ui.t("点击复制curl链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
                 if (mode === 'bc') {
                     let alink = this.convertLinkToBC(dlink, filename, navigator.userAgent);
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link" href="${decodeURIComponent(alink)}" title="点击用比特彗星下载" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> 
-                                <div class="pl-item-btn listener-link-bc-btn" data-dlink="${dlink}">复制镜像地址</div>
+                                <a class="pl-item-link" href="${decodeURIComponent(alink)}" title="${ui.t("点击用比特彗星下载")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a>
+                                <div class="pl-item-btn listener-link-bc-btn" data-dlink="${dlink}">${ui.t("复制镜像地址")}</div>
                                 </div>`;
                 }
             });
             content += '</div>';
             if (mode === 'aria')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">${ui.t("发送全部链接")}</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">${ui.t("设置 RPC 参数（当前为：{value}）", {value: rpc})}</button></div>`;
             }
             if (mode === 'curl')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">${ui.t("设置终端类型（当前为：{value}）", {value: ui.t(terminalType[base.getValue('setting_terminal_type')])})}</button></div>`;
             return content;
         },
 
@@ -2435,11 +2611,12 @@
         },
 
         showMainDialog(title, html, footer) {
+            const dialogMode = mode;
             Swal.fire({
-                title,
+                title: ui.dialogTitle(dialogMode, title),
                 html,
-                footer,
-                allowOutsideClick: false,
+                footer: ui.dialogFooter(dialogMode, footer),
+                allowOutsideClick: () => dialogMode === 'rpc' && ui.canCloseRpc(Swal.getPopup()),
                 showCloseButton: true,
                 showConfirmButton: false,
                 position: 'top',
@@ -2492,7 +2669,9 @@
                 pan.license === base.getValue('license') ? this.addButton() : this.addInitButton();
             });
             doc.on('click', '.pl-button-mode', (e) => {
-                mode = e.target.dataset.mode;
+                const selectedMode = e.currentTarget.dataset.mode;
+                if (!selectedMode) return; // Assistant settings is not a download mode.
+                mode = selectedMode;
                 Swal.showLoading();
                 this.getPCSLink();
             });
@@ -2503,23 +2682,28 @@
             doc.on('click', '.listener-link-aria, .listener-copy-all', (e) => {
                 e.preventDefault();
                 base.setClipboard(decodeURIComponent(e.target.dataset.link));
-                $(e.target).text('复制成功，快去粘贴吧！').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("复制成功，快去粘贴吧！")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-link-rpc', async (e) => {
+                if (e.currentTarget.dataset.rpcPending === '1') return;
                 let target = $(e.currentTarget);
                 target.find('.icon').remove();
                 target.find('.pl-loading').remove();
                 target.prepend(base.createLoading());
+                delete e.currentTarget.dataset.rpcSent;
+                e.currentTarget.dataset.rpcPending = '1';
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
+                delete e.currentTarget.dataset.rpcPending;
                 if (res === 'success') {
-                    target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
+                    e.currentTarget.dataset.rpcSent = '1';
+                    target.removeClass('pl-btn-danger').html(ui.t("发送成功，快去看看吧！")).animate({opacity: '0.5'}, "slow");
                 } else {
-                    target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
+                    target.addClass('pl-btn-danger').text(ui.t("发送失败，请检查您的RPC配置信息！")).animate({opacity: '0.5'}, "slow");
                 }
             });
             doc.on('click', '.listener-send-rpc', (e) => {
                 $('.listener-link-rpc').click();
-                $(e.target).text('发送完成，发送结果见上方按钮！').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("发送完成，发送结果见上方按钮！")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
@@ -2529,7 +2713,7 @@
         addButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="quark-button pl-button"><svg width="22" height="22" xmlns="http://www.w3.org/2000/svg"><g fill="none" fill-rule="evenodd" stroke="#555" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 2-2z"/><path d="M14 8h1.553c.85 0 1.16.093 1.47.267.311.174.556.43.722.756.166.326.255.65.255 1.54v4.873c0 .892-.089 1.215-.255 1.54-.166.327-.41.583-.722.757-.31.174-.62.267-1.47.267H6.447c-.85 0-1.16-.093-1.47-.267a1.778 1.778 0 01-.722-.756c-.166-.326-.255-.65-.255-1.54v-4.873c0-.892.089-1.215.255-1.54.166-.327.41-.583.722-.757.31-.174.62-.267 1.47-.267H11"/><path stroke-linecap="round" stroke-linejoin="round" d="M11 3v10"/></g></svg><b>下载助手</b><ul class="pl-dropdown-menu"><li class="pl-dropdown-menu-item pl-button-mode" data-mode="api">API下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="aria" >Aria下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="rpc">RPC下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="curl">cURL下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="bc" >BC下载</li><li class="pl-dropdown-menu-item pl-button-mode listener-open-setting">助手设置</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</ul></div>`);
+            let $button = $(`<div class="quark-button pl-button"><svg width="22" height="22" xmlns="http://www.w3.org/2000/svg"><g fill="none" fill-rule="evenodd" stroke="#555" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 2-2z"/><path d="M14 8h1.553c.85 0 1.16.093 1.47.267.311.174.556.43.722.756.166.326.255.65.255 1.54v4.873c0 .892-.089 1.215-.255 1.54-.166.327-.41.583-.722.757-.31.174-.62.267-1.47.267H6.447c-.85 0-1.16-.093-1.47-.267a1.778 1.778 0 01-.722-.756c-.166-.326-.255-.65-.255-1.54v-4.873c0-.892.089-1.215.255-1.54.166-.327.41-.583.722-.757.31-.174.62-.267 1.47-.267H11"/><path stroke-linecap="round" stroke-linejoin="round" d="M11 3v10"/></g></svg><b>${ui.t("下载助手")}</b><ul class="pl-dropdown-menu"><li class="pl-dropdown-menu-item pl-button-mode" data-mode="api">${ui.t("API下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="aria" >${ui.t("Aria下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="rpc">${ui.t("RPC下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="curl">${ui.t("cURL下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="bc" >${ui.t("BC下载")}</li><li class="pl-dropdown-menu-item pl-button-mode listener-open-setting">${ui.t("助手设置")}</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</ul></div>`);
             if (pt === 'home') {
                 base.listenElement(pan.btn.home, () => {
                     $toolWrap = $(pan.btn.home);
@@ -2548,7 +2732,7 @@
         addInitButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="quark-button pl-button-init"><svg width="22" height="22" xmlns="http://www.w3.org/2000/svg"><g fill="none" fill-rule="evenodd" stroke="#555" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 2-2z"/><path d="M14 8h1.553c.85 0 1.16.093 1.47.267.311.174.556.43.722.756.166.326.255.65.255 1.54v4.873c0 .892-.089 1.215-.255 1.54-.166.327-.41.583-.722.757-.31.174-.62.267-1.47.267H6.447c-.85 0-1.16-.093-1.47-.267a1.778 1.778 0 01-.722-.756c-.166-.326-.255-.65-.255-1.54v-4.873c0-.892.089-1.215.255-1.54.166-.327.41-.583.722-.757.31-.174.62-.267 1.47-.267H11"/><path stroke-linecap="round" stroke-linejoin="round" d="M11 3v10"/></g></svg><b>下载助手</b></div>`);
+            let $button = $(`<div class="quark-button pl-button-init"><svg width="22" height="22" xmlns="http://www.w3.org/2000/svg"><g fill="none" fill-rule="evenodd" stroke="#555" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 2-2z"/><path d="M14 8h1.553c.85 0 1.16.093 1.47.267.311.174.556.43.722.756.166.326.255.65.255 1.54v4.873c0 .892-.089 1.215-.255 1.54-.166.327-.41.583-.722.757-.31.174-.62.267-1.47.267H6.447c-.85 0-1.16-.093-1.47-.267a1.778 1.778 0 01-.722-.756c-.166-.326-.255-.65-.255-1.54v-4.873c0-.892.089-1.215.255-1.54.166-.327.41-.583.722-.757.31-.174.62-.267 1.47-.267H11"/><path stroke-linecap="round" stroke-linejoin="round" d="M11 3v10"/></g></svg><b>${ui.t("下载助手")}</b></div>`);
             if (pt === 'home') {
                 base.listenElement(pan.btn.home, () => {
                     $toolWrap = $(pan.btn.home);
@@ -2593,9 +2777,9 @@
                 let dialog = await Swal.fire({
                     toast: true,
                     icon: 'info',
-                    title: `提示：请将文件<span class="tag-danger">[保存到网盘]</span>👉前往<span class="tag-danger">[我的网盘]</span>中下载！`,
+                    title: ui.language() === 'en' ? ui.t('提示：请先[转存]文件，👉前往[我的网盘]中下载！') : `提示：请将文件<span class="tag-danger">${ui.t("[保存到网盘]")}</span>${ui.t("👉前往")}<span class="tag-danger">${ui.t("[我的网盘]")}</span>中下载！`,
                     showConfirmButton: true,
-                    confirmButtonText: '点击保存',
+                    confirmButtonText: ui.t("点击保存"),
                     position: 'top',
                 });
                 if (dialog.isConfirmed) {
@@ -2625,36 +2809,36 @@
                     alinkAllText += alink + '\r\n';
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link listener-link-aria" href="${alink}" title="点击复制aria2c链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link listener-link-aria" href="${alink}" title="${ui.t("点击复制aria2c链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
                 if (mode === 'rpc') {
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">推送到 RPC 下载器</span></button></div>`;
+                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">${ui.t("推送到 RPC 下载器")}</span></button></div>`;
                 }
                 if (mode === 'curl') {
                     let alink = this.convertLinkToCurl(dlink, filename, navigator.userAgent);
                     alinkAllText += alink + '\r\n';
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link listener-link-aria" href="${alink}" title="点击复制curl链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link listener-link-aria" href="${alink}" title="${ui.t("点击复制curl链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
                 if (mode === 'bc') {
                     let alink = this.convertLinkToBC(dlink, filename, navigator.userAgent);
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link" href="${decodeURIComponent(alink)}" title="点击用比特彗星下载" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link" href="${decodeURIComponent(alink)}" title="${ui.t("点击用比特彗星下载")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
             });
             content += '</div>';
             if (mode === 'aria')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">${ui.t("发送全部链接")}</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">${ui.t("设置 RPC 参数（当前为：{value}）", {value: rpc})}</button></div>`;
             }
             if (mode === 'curl')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">${ui.t("设置终端类型（当前为：{value}）", {value: ui.t(terminalType[base.getValue('setting_terminal_type')])})}</button></div>`;
             return content;
         },
 
@@ -2723,11 +2907,12 @@
         },
 
         showMainDialog(title, html, footer) {
+            const dialogMode = mode;
             Swal.fire({
-                title,
+                title: ui.dialogTitle(dialogMode, title),
                 html,
-                footer,
-                allowOutsideClick: false,
+                footer: ui.dialogFooter(dialogMode, footer),
+                allowOutsideClick: () => dialogMode === 'rpc' && ui.canCloseRpc(Swal.getPopup()),
                 showCloseButton: true,
                 showConfirmButton: false,
                 position: 'top',
@@ -2774,7 +2959,9 @@
 
         addPageListener() {
             doc.on('click', '.pl-button-mode', (e) => {
-                mode = e.target.dataset.mode;
+                const selectedMode = e.currentTarget.dataset.mode;
+                if (!selectedMode) return; // Assistant settings is not a download mode.
+                mode = selectedMode;
                 Swal.showLoading();
                 this.getPCSLink();
             });
@@ -2785,23 +2972,28 @@
             doc.on('click', '.listener-link-aria, .listener-copy-all', (e) => {
                 e.preventDefault();
                 base.setClipboard(decodeURIComponent(e.target.dataset.link));
-                $(e.target).text('复制成功，快去粘贴吧！').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("复制成功，快去粘贴吧！")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-link-rpc', async (e) => {
+                if (e.currentTarget.dataset.rpcPending === '1') return;
                 let target = $(e.currentTarget);
                 target.find('.icon').remove();
                 target.find('.pl-loading').remove();
                 target.prepend(base.createLoading());
+                delete e.currentTarget.dataset.rpcSent;
+                e.currentTarget.dataset.rpcPending = '1';
                 let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
+                delete e.currentTarget.dataset.rpcPending;
                 if (res === 'success') {
-                    target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
+                    e.currentTarget.dataset.rpcSent = '1';
+                    target.removeClass('pl-btn-danger').html(ui.t("发送成功，快去看看吧！")).animate({opacity: '0.5'}, "slow");
                 } else {
-                    target.addClass('pl-btn-danger').text('发送失败，请检查您的RPC配置信息！').animate({opacity: '0.5'}, "slow");
+                    target.addClass('pl-btn-danger').text(ui.t("发送失败，请检查您的RPC配置信息！")).animate({opacity: '0.5'}, "slow");
                 }
             });
             doc.on('click', '.listener-send-rpc', (e) => {
                 $('.listener-link-rpc').click();
-                $(e.target).text('发送完成，发送结果见上方按钮！').animate({opacity: '0.5'}, "slow");
+                $(e.target).text(ui.t("发送完成，发送结果见上方按钮！")).animate({opacity: '0.5'}, "slow");
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
@@ -2811,7 +3003,7 @@
         addButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="yidong-button pl-button">下载助手<ul class="pl-dropdown-menu" style="top: 36px;"><li class="pl-dropdown-menu-item pl-button-mode" data-mode="api">API下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="aria" >Aria下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="rpc">RPC下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="curl">cURL下载</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="bc" >BC下载</li><li class="pl-dropdown-menu-item pl-button-mode listener-open-setting">助手设置</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</ul></div>`);
+            let $button = $(`<div class="yidong-button pl-button">${ui.t("下载助手")}<ul class="pl-dropdown-menu" style="top: 36px;"><li class="pl-dropdown-menu-item pl-button-mode" data-mode="api">${ui.t("API下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="aria" >${ui.t("Aria下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="rpc">${ui.t("RPC下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="curl">${ui.t("cURL下载")}</li><li class="pl-dropdown-menu-item pl-button-mode" data-mode="bc" >${ui.t("BC下载")}</li><li class="pl-dropdown-menu-item pl-button-mode listener-open-setting">${ui.t("助手设置")}</li>${SHOW_UPSTREAM_UPDATE && pan.code == 200 && version < pan.version ? pan.new : ''}</ul></div>`);
             if (pt === 'home') {
                 base.listenElement(pan.btn.home, () => {
                     $toolWrap = $(pan.btn.home);
@@ -2832,7 +3024,7 @@
         addInitButton() {
             if (!pt) return;
             let $toolWrap;
-            let $button = $(`<div class="yidong-button pl-button-init">下载助手</div>`);
+            let $button = $(`<div class="yidong-button pl-button-init">${ui.t("下载助手")}</div>`);
             if (pt === 'home') {
                 base.listenElement(pan.btn.home, () => {
                     $toolWrap = $(pan.btn.home);
@@ -2928,7 +3120,7 @@
                     } else {
                         return {
                             index,
-                            downloadUrl: '获取下载地址失败，请刷新重试！'
+                            downloadUrl: ui.t('获取下载地址失败，请刷新重试！')
                         };
                     }
                 }
@@ -2946,14 +3138,14 @@
                     } else {
                         return {
                             index,
-                            downloadUrl: '获取下载地址失败，请刷新重试！'
+                            downloadUrl: ui.t('获取下载地址失败，请刷新重试！')
                         };
                     }
                 }
             } catch (e) {
                 return {
                     index,
-                    downloadUrl: '获取下载地址失败，请刷新重试！'
+                    downloadUrl: ui.t('获取下载地址失败，请刷新重试！')
                 };
             }
         },
@@ -3000,36 +3192,36 @@
                     alinkAllText += alink + '\r\n';
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link listener-link-aria" href="${alink}" title="点击复制aria2c链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link listener-link-aria" href="${alink}" title="${ui.t("点击复制aria2c链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
                 if (mode === 'rpc') {
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">推送到 RPC 下载器</span></button></div>`;
+                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">${ui.t("推送到 RPC 下载器")}</span></button></div>`;
                 }
                 if (mode === 'curl') {
                     let alink = this.convertLinkToCurl(dlink, filename, navigator.userAgent);
                     alinkAllText += alink + '\r\n';
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link listener-link-aria" href="${alink}" title="点击复制curl链接" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link listener-link-aria" href="${alink}" title="${ui.t("点击复制curl链接")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
                 if (mode === 'bc') {
                     let alink = this.convertLinkToBC(dlink, filename, navigator.userAgent);
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <a class="pl-item-link" href="${decodeURIComponent(alink)}" title="点击用比特彗星下载" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
+                                <a class="pl-item-link" href="${decodeURIComponent(alink)}" title="${ui.t("点击用比特彗星下载")}" data-filename="${filename}" data-link="${alink}">${decodeURIComponent(alink)}</a> </div>`;
                 }
             });
             content += '</div>';
             if (mode === 'aria')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button></div>`;
             if (mode === 'rpc') {
                 let rpc = base.getValue('setting_rpc_domain') + ':' + base.getValue('setting_rpc_port') + base.getValue('setting_rpc_path');
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">发送全部链接</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">设置 RPC 参数（当前为：${rpc}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-send-rpc">${ui.t("发送全部链接")}</button><button title="${rpc}" class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px">${ui.t("设置 RPC 参数（当前为：{value}）", {value: rpc})}</button></div>`;
             }
             if (mode === 'curl')
-                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">复制全部链接</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">设置终端类型（当前为：${terminalType[base.getValue('setting_terminal_type')]}）</button></div>`;
+                content += `<div class="pl-extra"><button class="pl-btn-primary listener-copy-all" data-link="${alinkAllText}">${ui.t("复制全部链接")}</button><button class="pl-btn-primary pl-btn-warning listener-open-setting" style="margin-left: 10px;">${ui.t("设置终端类型（当前为：{value}）", {value: ui.t(terminalType[base.getValue('setting_terminal_type')])})}</button></div>`;
             return content;
         },
 
@@ -3096,11 +3288,12 @@
         },
 
         showMainDialog(title, html, footer) {
+            const dialogMode = mode;
             Swal.fire({
-                title,
+                title: ui.dialogTitle(dialogMode, title),
                 html,
-                footer,
-                allowOutsideClick: false,
+                footer: ui.dialogFooter(dialogMode, footer),
+                allowOutsideClick: () => dialogMode === 'rpc' && ui.canCloseRpc(Swal.getPopup()),
                 showCloseButton: true,
                 showConfirmButton: false,
                 position: 'top',

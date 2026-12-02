@@ -32,6 +32,18 @@ Tested in November 2026 with Chrome 157, Tampermonkey 5.5.0, IDM 6.43 build 15 a
 
 ## Configuration
 
+### Interface language
+
+Open **下载助手 → 助手设置 → 界面语言 / Language** and choose **简体中文** or **English**. Close settings to
+reload the page and apply the selection. Chinese is the default, including the RPC download and resume
+dialogs. The preference is saved with the script's settings and shared across supported sites.
+
+The switch translates assistant-owned menus, settings, download dialog controls, status messages and the
+resume choice. File names, links, commands, RPC data, server-provided error messages and the cloud-drive
+website itself are not translated. Existing RPC settings are preserved when changing language.
+
+### IDM hand-off
+
 One constant near the top of the script:
 
 ```js
@@ -73,6 +85,10 @@ supports.
 If a send fails, the button shows the program's answer, for example `发送失败：Unauthorized` (wrong RPC密钥)
 or `发送失败：dir: a folder's whole path` (保存路径 is not an absolute path on the server).
 
+Once **every link has been sent successfully**, clicking outside the RPC dialog closes it. Unsent links,
+pending requests, failures, or an open resume choice keep it open so you can finish or retry. The close
+button remains available. This waits for the downloader to accept the tasks, not for file transfers to finish.
+
 ### Resume an unfinished download with a fresh link
 
 **This v1.2.0 feature requires changes to both the userscript and MDM. Updating the script alone does not
@@ -96,7 +112,8 @@ To refresh a link:
 3. If its exact filename and known byte size match an unfinished **paused or failed** file download, choose
    **Resume** to update that task's address, or **Start new** to create a separate task.
 
-The choice dialog is in English and has equal-sized buttons. **Resume is the default**, automatically
+The choice dialog follows the selected language (Chinese by default) and has equal-sized buttons:
+**继续下载 / Resume** and **新建下载 / Start new**. **Resume is the default**, automatically
 accepted after **60 seconds**. A thin bar at the bottom shrinks from right to left and changes from blue
 to red, with the remaining seconds in the bottom-right corner. Resume keeps the existing task and its
 downloaded data; MDM still checks the file's validators and overlapping bytes before continuing.
@@ -193,9 +210,13 @@ All changes are marked `IDM fix` or `Fork:` in the code.
    secret in the link.
 
 7. **Refresh and resume stopped MDM downloads** (v1.2.0). With the separately patched MDM server, a matching
-   filename and byte size opens an English Resume / Start new dialog. Resume preserves progress and is
+   filename and byte size opens a Resume / Start new dialog. Resume preserves progress and is
    accepted after a 60-second countdown. Bulk sends process choices in sequence; closing cancels pending
    work. See [Resume an unfinished download with a fresh link](#resume-an-unfinished-download-with-a-fresh-link).
+
+8. **Chinese/English UI and completed RPC dialog closing** (v1.3.0). Choose the interface language in
+   Assistant settings; Chinese remains the default, including the resume dialog. Once all RPC rows have
+   been sent successfully, clicking outside closes the dialog. Pending or failed sends remain visible.
 
 ## Limitations
 
