@@ -175,3 +175,27 @@ test('bulk sends are serialized, duplicate clicks share work, and detached rows 
     assert.equal(first.disabled, false);
     assert.equal(first._rpcPending, undefined);
 });
+
+test('closing animation cancels queued rows while their DOM is still attached', async () => {
+    const view = {};
+    for (const name of ['find', 'remove', 'prepend', 'toggleClass', 'text']) view[name] = () => view;
+    const baidu = new Function('$', 'base', `return {${baiduMethod('        queueRpcSend(')}};`)(
+        () => view, {createLoading: () => ''});
+    const popup = {dataset: {}};
+    baidu.rpcFailText = () => 'Cancelled';
+    const button = name => ({isConnected: true, closest: () => popup, dataset: {filename: name, link: DLINK, bytes: '1000'}});
+    const sent = [];
+    let finish;
+    baidu.sendLinkToRPC = async name => {
+        sent.push(name);
+        if (name === 'first') await new Promise(resolve => { finish = resolve; });
+        return {ok: false, cancelled: true};
+    };
+    const first = baidu.queueRpcSend(button('first'));
+    const second = baidu.queueRpcSend(button('second'));
+    await Promise.resolve();
+    popup.dataset.rpcClosing = '1';
+    finish();
+    await Promise.all([first, second]);
+    assert.deepEqual(sent, ['first']);
+});

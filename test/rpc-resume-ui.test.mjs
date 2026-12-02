@@ -24,7 +24,7 @@ function choice() {
         querySelector: selector => selector === '.pl-resume-details' ? {} : controls[/"(.+)"/.exec(selector)[1]],
         remove() { this.removed = true; },
     };
-    const parent = {appendChild: () => {}};
+    const parent = {dataset: {}, appendChild: () => {}};
     const button = {isConnected: true, closest: () => parent};
     const schedule = (fn, ms) => { timers.push({fn, ms}); return timers.length; };
     const clear = id => cleared.add(id);

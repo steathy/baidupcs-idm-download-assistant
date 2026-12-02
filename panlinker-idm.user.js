@@ -1268,7 +1268,7 @@
                 throw new Error((res && res.error && res.error.message) || '未知错误');
             };
             try {
-                const cancelled = () => button && !button.isConnected;
+                const cancelled = () => button && (!button.isConnected || button.closest?.('.swal2-popup')?.dataset.rpcClosing === '1');
                 const bytes = Number(size);
                 if (Number.isSafeInteger(bytes) && bytes > 0) {
                     const methods = await call('system.listMethods', []);
@@ -1297,13 +1297,14 @@
         queueRpcSend(button) {
             if (button._rpcPending) return button._rpcPending;
             button.disabled = true;
+            const cancelled = () => !button.isConnected || button.closest?.('.swal2-popup')?.dataset.rpcClosing === '1';
             const run = async () => {
-                if (!button.isConnected) return;
+                if (cancelled()) return;
                 const target = $(button);
                 target.find('.icon, .pl-loading').remove();
                 target.prepend(base.createLoading());
                 const res = await this.sendLinkToRPC(button.dataset.filename, button.dataset.link, button.dataset.bytes, button);
-                if (!button.isConnected) return;
+                if (cancelled()) return;
                 target.toggleClass('pl-btn-danger', !res.ok).text(res.ok
                     ? (res.resumed ? '已更新下载地址，继续下载！' : '发送成功，快去看看吧！')
                     : this.rpcFailText(res));
@@ -1323,6 +1324,7 @@
                 if (!button || !button.isConnected) return resolve('cancel');
                 const parent = button.closest('.swal2-popup');
                 if (!parent) return resolve('cancel');
+                const cancelled = () => !button.isConnected || parent.dataset.rpcClosing === '1';
                 const overlay = document.createElement('div');
                 overlay.className = 'pl-rpc-resume-choice';
                 overlay.style.cssText = 'position:absolute;inset:0;z-index:2;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:20px';
@@ -1338,20 +1340,24 @@
                     clearInterval(ticker);
                     clearTimeout(timeout);
                     overlay.remove();
-                    resolve(button.isConnected ? choice : 'cancel');
+                    resolve(cancelled() ? 'cancel' : choice);
                 };
                 const tick = () => {
-                    if (!button.isConnected) return finish('cancel');
+                    if (cancelled()) return finish('cancel');
                     resume.textContent = `继续下载（${Math.max(0, Math.ceil((deadline - Date.now()) / 1000))} 秒后自动）`;
                 };
                 resume.addEventListener('click', () => finish('resume'));
                 fresh.addEventListener('click', () => finish('new'));
                 overlay.querySelector('[data-choice="cancel"]').addEventListener('click', () => {
+                    parent.dataset.rpcClosing = '1';
                     finish('cancel');
                     Swal.close();
                 });
                 overlay.addEventListener('keydown', event => {
-                    if (event.key === 'Escape') finish('cancel');
+                    if (event.key === 'Escape') {
+                        parent.dataset.rpcClosing = '1';
+                        finish('cancel');
+                    }
                 });
                 parent.appendChild(overlay);
                 tick();
@@ -1420,6 +1426,10 @@
                 width,
                 padding: '15px 20px 5px',
                 customClass,
+                willClose: () => {
+                    const popup = Swal.getPopup();
+                    if (popup) popup.dataset.rpcClosing = '1';
+                },
             }).then(() => {
                 this._resetData();
             });
