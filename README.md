@@ -71,6 +71,21 @@ supports.
 If a send fails, the button shows the program's answer, for example `发送失败：Unauthorized` (wrong RPC密钥)
 or `发送失败：dir: a folder's whole path` (保存路径 is not an absolute path on the server).
 
+### Resume an unfinished download with a fresh link
+
+With an MDM build that provides the `mdm.findResumable` and `mdm.refreshUri` RPC extensions, select the same
+file in Baidu and send it again. If its exact file name and byte size match an unfinished **paused or failed**
+file download, the dialog offers **继续下载** (Resume) or **新建下载** (Start new). Resume is selected by default
+and accepted automatically after **60 seconds**. It replaces the existing task's address and keeps its
+downloaded data; MDM still checks the file's validators and overlapping bytes before continuing.
+
+Active and completed downloads are not matched. If several stopped tasks match, MDM offers the one with
+the most downloaded bytes (the newest task breaks a tie). Closing the download window cancels the pending
+choice and remaining queued sends. **发送全部链接** handles files one at a time so dialogs do not overlap.
+
+These are custom MDM extensions, not standard aria2 methods. Ordinary aria2, Motrix and older MDM builds
+continue to receive new tasks as before. An unknown file size also follows the normal new-task path.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |

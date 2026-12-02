@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name              网盘直链下载助手IDM修复版
 // @namespace         https://github.com/steathy/baidupcs-idm-download-assistant
-// @version           1.1.0
+// @version           1.2.0
 // @author            YouXiaoHou
 // @description       非官方修改版，基于 网盘直链下载助手 6.2.7：修复百度网盘「API下载」无法唤起 IDM 的问题（百度把下载地址改为跳转到 HTTPS 节点后，IDM 无法接管，文件只能在浏览器内下载）。其余功能与原版相同。Unofficial fork: makes Baidu Netdisk "API下载" hand downloads to IDM again.
 // @license           AGPL-3.0-or-later
@@ -75,6 +75,9 @@
 //      cookie, so it works without the author's 网盘助手 extension (aria2, Motrix, Mister Download Manager), and
 //      shows the RPC program's error when a send fails. The "查看下载任务" button is removed on every site: it
 //      opened the author's website with the RPC address and secret in the link.
+//   7. (2026-12-02, v1.2.0) On MDM builds supporting RPC address refresh, a matching stopped Baidu download
+//      offers Resume or Start new. Resume keeps its progress and is selected automatically after 60 seconds.
+//      Bulk RPC sends are serialized so each choice stays attached to its file.
 // License: AGPL-3.0-or-later (unchanged), see LICENSE.
 // ---------------------------------------------------------------------------------------------------------
 
@@ -894,21 +897,16 @@
                 }
             });
             doc.on('click', '.listener-link-rpc', async (e) => {
-                let target = $(e.currentTarget);
-                target.find('.icon').remove();
-                target.find('.pl-loading').remove();
-                target.prepend(base.createLoading());
-                let res = await this.sendLinkToRPC(e.currentTarget.dataset.filename, e.currentTarget.dataset.link);
-                // Fork: the RPC program's own error is shown (e.g. a wrong secret: "Unauthorized").
-                if (res.ok) {
-                    target.removeClass('pl-btn-danger').html('发送成功，快去看看吧！').animate({opacity: '0.5'}, "slow");
-                } else {
-                    target.addClass('pl-btn-danger').text(this.rpcFailText(res)).animate({opacity: '0.5'}, "slow");
-                }
+                await this.queueRpcSend(e.currentTarget);
             });
-            doc.on('click', '.listener-send-rpc', (e) => {
-                $('.listener-link-rpc').click();
-                $(e.target).text('发送完成，发送结果见上方按钮！').animate({opacity: '0.5'}, "slow");
+            doc.on('click', '.listener-send-rpc', async (e) => {
+                const button = e.currentTarget;
+                button.disabled = true;
+                await Promise.all($('.listener-link-rpc').get().map(row => this.queueRpcSend(row)));
+                if (button.isConnected) {
+                    button.disabled = false;
+                    $(button).text('发送完成，发送结果见上方按钮！').animate({opacity: '0.5'}, "slow");
+                }
             });
             doc.on('click', '.listener-open-setting', () => {
                 base.showSetting();
@@ -1208,7 +1206,7 @@
                 if (mode === 'rpc') {
                     content += `<div class="pl-item">
                                 <div class="pl-item-name listener-tip" data-size="${size}">${filename}</div>
-                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}"><em class="icon icon-device"></em><span style="margin-left: 5px;">推送到 RPC 下载器</span></button></div>`;
+                                <button class="pl-item-link listener-link-rpc pl-btn-primary pl-btn-info" data-filename="${filename}" data-link="${dlink}" data-bytes="${v.size}"><em class="icon icon-device"></em><span style="margin-left: 5px;">推送到 RPC 下载器</span></button></div>`;
                 }
                 if (mode === 'curl') {
                     let alink = this.convertLinkToCurl(dlink, filename, pan.ua);
@@ -1252,7 +1250,7 @@
         // Fork: RPC下载 sends the dlink (it carries the access token) with the pan.baidu.com User-Agent it needs and
         // no BDUSS cookie, so the author's 网盘助手 extension is not needed. Works with aria2, Motrix and Mister
         // Download Manager's aria2 RPC. Resolves to {ok: true} or {ok: false, message}.
-        async sendLinkToRPC(filename, link) {
+        async sendLinkToRPC(filename, link, size, button) {
             let rpc = {
                 domain: base.getValue('setting_rpc_domain'),
                 port: base.getValue('setting_rpc_port'),
@@ -1263,19 +1261,104 @@
             let options = {out: filename, header: [`User-Agent: ${pan.ua}`]};
             if (rpc.dir) options.dir = rpc.dir;
             let url = `${rpc.domain}:${rpc.port}${rpc.path}`;
-            let rpcData = {
-                id: new Date().getTime(),
-                jsonrpc: '2.0',
-                method: 'aria2.addUri',
-                params: [`token:${rpc.token}`, [link], options]
+            const call = async (method, params) => {
+                const data = {id: Date.now(), jsonrpc: '2.0', method, params: [`token:${rpc.token}`, ...params]};
+                const res = await base.post(url, data, {"User-Agent": pan.ua}, '');
+                if (res && typeof res === 'object' && Object.prototype.hasOwnProperty.call(res, 'result')) return res.result;
+                throw new Error((res && res.error && res.error.message) || '未知错误');
             };
             try {
-                let res = await base.post(url, rpcData, {"User-Agent": pan.ua}, '');
-                if (res && res.result) return {ok: true};
-                return {ok: false, message: (res && res.error && res.error.message) || '未知错误'};
+                const cancelled = () => button && !button.isConnected;
+                const bytes = Number(size);
+                if (Number.isSafeInteger(bytes) && bytes > 0) {
+                    const methods = await call('system.listMethods', []);
+                    if (Array.isArray(methods) && methods.includes('mdm.findResumable') && methods.includes('mdm.refreshUri')) {
+                        const match = await call('mdm.findResumable', [filename, String(bytes)]);
+                        if (cancelled()) return {ok: false, cancelled: true, message: '已取消'};
+                        if (match) {
+                            const choice = await this.chooseRpcResume(button, match);
+                            if (choice === 'cancel' || cancelled()) return {ok: false, cancelled: true, message: '已取消'};
+                            if (choice === 'resume') {
+                                await call('mdm.refreshUri', [match.gid, link, filename, String(bytes)]);
+                                return {ok: true, resumed: true};
+                            }
+                        }
+                    }
+                }
+                if (cancelled()) return {ok: false, cancelled: true, message: '已取消'};
+                await call('aria2.addUri', [[link], options]);
+                return {ok: true};
             } catch (e) {
-                return {ok: false, message: (e && e.error) || '网络错误'};
+                return {ok: false, message: (e && (e.error || e.message)) || '网络错误'};
             }
+        },
+
+        // Fork: one decision at a time, including Send all; closing the list cancels queued sends.
+        queueRpcSend(button) {
+            if (button._rpcPending) return button._rpcPending;
+            button.disabled = true;
+            const run = async () => {
+                if (!button.isConnected) return;
+                const target = $(button);
+                target.find('.icon, .pl-loading').remove();
+                target.prepend(base.createLoading());
+                const res = await this.sendLinkToRPC(button.dataset.filename, button.dataset.link, button.dataset.bytes, button);
+                if (!button.isConnected) return;
+                target.toggleClass('pl-btn-danger', !res.ok).text(res.ok
+                    ? (res.resumed ? '已更新下载地址，继续下载！' : '发送成功，快去看看吧！')
+                    : this.rpcFailText(res));
+            };
+            const pending = (this._rpcQueue || Promise.resolve()).then(run, run).finally(() => {
+                button.disabled = false;
+                delete button._rpcPending;
+            });
+            button._rpcPending = pending;
+            this._rpcQueue = pending;
+            return pending;
+        },
+
+        // Fork: keep the download list open. Unanswered choices resume after 60 seconds.
+        chooseRpcResume(button, match) {
+            return new Promise(resolve => {
+                if (!button || !button.isConnected) return resolve('cancel');
+                const parent = button.closest('.swal2-popup');
+                if (!parent) return resolve('cancel');
+                const overlay = document.createElement('div');
+                overlay.className = 'pl-rpc-resume-choice';
+                overlay.style.cssText = 'position:absolute;inset:0;z-index:2;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:20px';
+                overlay.innerHTML = '<div role="dialog" aria-modal="true" aria-label="继续下载或新建任务" style="position:relative;background:white;color:#333;border-radius:8px;padding:22px;max-width:520px;overflow-wrap:anywhere"><button type="button" data-choice="cancel" aria-label="关闭下载窗口" style="position:absolute;top:4px;right:8px;background:none;border:0;font-size:24px;cursor:pointer">×</button><h3 style="margin:0 0 12px">发现未完成的下载</h3><p class="pl-resume-details"></p><p>文件名和大小相同。继续下载会更新地址并保留已有进度。</p><div style="display:flex;gap:12px"><button class="pl-btn-primary" data-choice="resume"></button><button class="pl-btn-primary pl-btn-warning" data-choice="new">新建下载</button></div></div>';
+                overlay.querySelector('.pl-resume-details').textContent = `${match.name} — 已下载 ${base.sizeFormat(Number(match.completedLength))} / ${base.sizeFormat(Number(match.size))}\n${match.path}`;
+                const resume = overlay.querySelector('[data-choice="resume"]');
+                const fresh = overlay.querySelector('[data-choice="new"]');
+                const deadline = Date.now() + 60000;
+                let finished = false, ticker, timeout;
+                const finish = choice => {
+                    if (finished) return;
+                    finished = true;
+                    clearInterval(ticker);
+                    clearTimeout(timeout);
+                    overlay.remove();
+                    resolve(button.isConnected ? choice : 'cancel');
+                };
+                const tick = () => {
+                    if (!button.isConnected) return finish('cancel');
+                    resume.textContent = `继续下载（${Math.max(0, Math.ceil((deadline - Date.now()) / 1000))} 秒后自动）`;
+                };
+                resume.addEventListener('click', () => finish('resume'));
+                fresh.addEventListener('click', () => finish('new'));
+                overlay.querySelector('[data-choice="cancel"]').addEventListener('click', () => {
+                    finish('cancel');
+                    Swal.close();
+                });
+                overlay.addEventListener('keydown', event => {
+                    if (event.key === 'Escape') finish('cancel');
+                });
+                parent.appendChild(overlay);
+                tick();
+                ticker = setInterval(tick, 1000);
+                timeout = setTimeout(() => finish('resume'), 60000);
+                resume.focus();
+            });
         },
 
         // Fork: the text of an RPC下载 button whose send failed.

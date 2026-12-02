@@ -33,7 +33,7 @@ const SETTINGS = {
 
 // A baidu object made of the real RPC methods plus fakes for what they call. getBDUSS is empty, as in a browser
 // without the author's 网盘助手 extension; getFinalLink answers `final` (used by option A only).
-function makeBaidu({settings = {}, answer = OK_ANSWER, reject, final = {url: CDN, type: 'application/zip'}} = {}) {
+function makeBaidu({settings = {}, answer = OK_ANSWER, reject, replies, choice = 'resume', final = {url: CDN, type: 'application/zip'}} = {}) {
     const calls = [];
     const values = {...SETTINGS, ...settings};
     const base = {
@@ -41,6 +41,7 @@ function makeBaidu({settings = {}, answer = OK_ANSWER, reject, final = {url: CDN
         post: async (url, data, headers, type) => {
             calls.push({url, data, headers, type});
             if (reject !== undefined) throw reject;
+            if (replies && data.method in replies) return replies[data.method];
             return answer;
         },
     };
@@ -49,7 +50,9 @@ function makeBaidu({settings = {}, answer = OK_ANSWER, reject, final = {url: CDN
         .map(baiduMethod).filter(Boolean);
     const baidu = new Function('base', 'pan', 'final',
         `return {${methods.join(',\n')},\ngetBDUSS() { return ''; },\nasync getFinalLink() { return final; }};`)(base, pan, final);
-    return {baidu, calls};
+    const choices = [];
+    baidu.chooseRpcResume = async (_button, match) => { choices.push(match); return choice; };
+    return {baidu, calls, choices};
 }
 
 test('sends without BDUSS (the 网盘助手 extension is not needed)', async () => {
@@ -96,4 +99,79 @@ test('option B: the dlink with its access token, and only the pan.baidu.com User
     await baidu.sendLinkToRPC('测试 file.zip', DLINK);
     assert.deepEqual(calls[0].data.params[1], [DLINK]);
     assert.deepEqual(calls[0].data.params[2], {out: '测试 file.zip', header: ['User-Agent: pan.baidu.com']});
+});
+
+const REFRESH_METHODS = ['aria2.addUri', 'mdm.findResumable', 'mdm.refreshUri'];
+const MATCH = {gid: '0123456789abcdef', name: '测试 file.zip', size: '1000', completedLength: '400', path: '/downloads/测试 file.zip'};
+const refreshReplies = (match = MATCH) => ({
+    'system.listMethods': {result: REFRESH_METHODS},
+    'mdm.findResumable': {result: match},
+    'mdm.refreshUri': {result: MATCH.gid},
+});
+
+test('refreshes the matching stopped task instead of adding a new download', async () => {
+    const {baidu, calls, choices} = makeBaidu({replies: refreshReplies()});
+    assert.deepEqual(await baidu.sendLinkToRPC('测试 file.zip', DLINK, '1000'), {ok: true, resumed: true});
+    assert.deepEqual(calls.map(c => c.data.method), ['system.listMethods', 'mdm.findResumable', 'mdm.refreshUri']);
+    assert.deepEqual(calls[1].data.params.slice(1), ['测试 file.zip', '1000']);
+    assert.deepEqual(calls[2].data.params.slice(1), [MATCH.gid, DLINK, '测试 file.zip', '1000']);
+    assert.deepEqual(choices, [MATCH]);
+});
+
+test('Start new creates a new task even when a resumable match exists', async () => {
+    const {baidu, calls} = makeBaidu({replies: refreshReplies(), choice: 'new'});
+    assert.deepEqual(await baidu.sendLinkToRPC('测试 file.zip', DLINK, 1000), {ok: true});
+    assert.equal(calls.at(-1).data.method, 'aria2.addUri');
+    assert.equal(calls.some(c => c.data.method === 'mdm.refreshUri'), false);
+});
+
+test('closing a resume choice sends neither a new task nor a refresh', async () => {
+    const {baidu, calls} = makeBaidu({replies: refreshReplies(), choice: 'cancel'});
+    const result = await baidu.sendLinkToRPC('测试 file.zip', DLINK, 1000);
+    assert.equal(result.cancelled, true);
+    assert.deepEqual(calls.map(c => c.data.method), ['system.listMethods', 'mdm.findResumable']);
+});
+
+test('no match and servers without refresh support retain normal addUri behavior', async () => {
+    for (const replies of [refreshReplies(null), {'system.listMethods': {result: ['aria2.addUri']}}]) {
+        const {baidu, calls, choices} = makeBaidu({replies});
+        assert.deepEqual(await baidu.sendLinkToRPC('测试 file.zip', DLINK, 1000), {ok: true});
+        assert.equal(calls.at(-1).data.method, 'aria2.addUri');
+        assert.equal(choices.length, 0);
+    }
+});
+
+test('a stale match rejected by MDM is reported without starting a duplicate', async () => {
+    const replies = {...refreshReplies(), 'mdm.refreshUri': {error: {message: 'download is no longer stopped'}}};
+    const {baidu, calls} = makeBaidu({replies});
+    assert.deepEqual(await baidu.sendLinkToRPC('测试 file.zip', DLINK, 1000), {ok: false, message: 'download is no longer stopped'});
+    assert.equal(calls.some(c => c.data.method === 'aria2.addUri'), false);
+});
+
+test('bulk sends are serialized, duplicate clicks share work, and detached rows are skipped', async () => {
+    const view = {};
+    for (const name of ['find', 'remove', 'prepend', 'toggleClass', 'text']) view[name] = () => view;
+    const baidu = new Function('$', 'base', `return {${baiduMethod('        queueRpcSend(')}};`)(
+        () => view, {createLoading: () => ''});
+    const sent = [];
+    let finishFirst;
+    baidu.sendLinkToRPC = async name => {
+        sent.push(name);
+        if (name === 'first') await new Promise(resolve => { finishFirst = resolve; });
+        return {ok: true};
+    };
+    const button = name => ({isConnected: true, dataset: {filename: name, link: DLINK, bytes: '1000'}});
+    const first = button('first'), second = button('second'), closed = button('closed');
+    const p1 = baidu.queueRpcSend(first);
+    assert.equal(baidu.queueRpcSend(first), p1);
+    const p2 = baidu.queueRpcSend(second), p3 = baidu.queueRpcSend(closed);
+    closed.isConnected = false;
+    await Promise.resolve();
+    assert.deepEqual(sent, ['first']);
+    assert.equal(second.disabled, true);
+    finishFirst();
+    await Promise.all([p1, p2, p3]);
+    assert.deepEqual(sent, ['first', 'second']);
+    assert.equal(first.disabled, false);
+    assert.equal(first._rpcPending, undefined);
 });
